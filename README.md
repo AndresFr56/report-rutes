@@ -15,10 +15,18 @@ Asistente turístico web para el Centro Histórico de Quito que combina **LangCh
 
 | Integrante | Rol principal | Correo / GitHub |
 |---|---|---|
-| _[Nombre completo 1]_ | Ingesta, RAG y normativa | _[usuario@ejemplo.edu.ec]_ |
-| _[Nombre completo 2]_ | Grafo OSM, solvers OPTW y mapas | _[usuario@ejemplo.edu.ec]_ |
-| _[Nombre completo 3]_ | Agentes LangChain, API FastAPI y visión | _[usuario@ejemplo.edu.ec]_ |
-| _[Nombre completo 4]_ | Frontend React, experimentos y demo | _[usuario@ejemplo.edu.ec]_ |
+| Riofrio Cueva Jesus Leonardo| Ingesta, RAG y normativa | _[anthony.quinonezcas@ug.edu.ec]_ |
+| Quiñonez Castrellón Anthony Joel | Grafo OSM, solvers OPTW y mapas | _[jesus.riofriocue.@ug.edu.ec]_ |
+| Freire Chavez Jose Andres | Agentes LangChain, API FastAPI y visión | [jose.freirecha@ug.edu.ec] |
+| Pincay Alvarez Salvador Pablo | Frontend React, experimentos y demo | _[pablo.pincayalv@ug.edu.ec]_ |
+
+---
+
+---
+
+## Video del proyecto
+
+- **Link del Video:** 
 
 ---
 
