@@ -13,12 +13,12 @@ Asistente turístico web para el Centro Histórico de Quito que combina **LangCh
 - **Empresa asignada:** Ruta Patrimonial Quito (Operadora de turismo del Centro Histórico)
 - **Problema de optimización:** Problema de Orientación con Ventanas de Tiempo (*Orienteering Problem with Time Windows*, **OPTW**) — maximizar el interés total sin superar el presupuesto de tiempo disponible.
 
-| Integrante | Rol principal | Correo / GitHub |
-|---|---|---|
-| Riofrio Cueva Jesus Leonardo| Ingesta, RAG y normativa | _[anthony.quinonezcas@ug.edu.ec]_ |
-| Quiñonez Castrellón Anthony Joel | Grafo OSM, solvers OPTW y mapas | _[jesus.riofriocue.@ug.edu.ec]_ |
-| Freire Chavez Jose Andres | Agentes LangChain, API FastAPI y visión | [jose.freirecha@ug.edu.ec] |
-| Pincay Alvarez Salvador Pablo | Frontend React, experimentos y demo | _[pablo.pincayalv@ug.edu.ec]_ |
+| Integrante | Rol principal |
+|---|---|
+| Riofrio Cueva Jesus Leonardo| Ingesta, RAG y normativa |
+| Quiñonez Castrellón Anthony Joel | Grafo OSM, solvers OPTW y mapas |
+| Freire Chavez Jose Andres | Agentes LangChain, API FastAPI y visión |
+| Pincay Alvarez Salvador Pablo | Frontend React, experimentos y demo |
 
 ---
 
