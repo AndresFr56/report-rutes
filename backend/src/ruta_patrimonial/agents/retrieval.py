@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 import unicodedata
@@ -20,6 +21,8 @@ from ruta_patrimonial.domain.constants import (
 )
 from ruta_patrimonial.domain.models import KbChunk, PoiRecord
 from ruta_patrimonial.ingestion.overrides import AMBIGUOUS_GROUPS, UNLISTED_PLACE_NOTES
+
+logger = logging.getLogger(__name__)
 
 _SPANISH_STOPWORDS: frozenset[str] = frozenset(
     {
@@ -158,15 +161,21 @@ class HybridRetriever:
     ) -> tuple[list[KbSearchHit], str]:
         """Search numbered knowledge-base sections returning grounded hits or empty list."""
         if self.normativa_store is not None:
-            raw_hits = self.normativa_store.similarity_search_with_relevance_scores(query, k=top_k)
-            hits: list[KbSearchHit] = []
-            for doc, score in raw_hits:
-                cid = str(doc.metadata.get("chunk_id", ""))
-                chunk = self.kb_by_id.get(cid)
-                sim = max(0.0, min(1.0, float(score)))
-                if chunk is not None and sim >= min_similarity:
-                    hits.append(KbSearchHit(chunk=chunk, score=round(sim, 4)))
-            return hits, "chroma_cosine"
+            try:
+                raw_hits = self.normativa_store.similarity_search_with_relevance_scores(
+                    query, k=top_k
+                )
+            except Exception as exc:  # embeddings API down / 429 -> degrade to BM25
+                logger.warning("Chroma normativa query failed (%s); using BM25 fallback.", exc)
+            else:
+                hits: list[KbSearchHit] = []
+                for doc, score in raw_hits:
+                    cid = str(doc.metadata.get("chunk_id", ""))
+                    chunk = self.kb_by_id.get(cid)
+                    sim = max(0.0, min(1.0, float(score)))
+                    if chunk is not None and sim >= min_similarity:
+                        hits.append(KbSearchHit(chunk=chunk, score=round(sim, 4)))
+                return hits, "chroma_cosine"
 
         # Offline BM25 fallback with strict content-token overlap check
         q_tokens = tokenize(query)
@@ -262,16 +271,23 @@ class HybridRetriever:
         base_scores: dict[str, float] = {}
         backend_label = "offline_bm25_fallback"
 
+        chroma_ok = False
         if self.lugares_store is not None:
-            backend_label = "chroma_cosine+hybrid"
             fetch_k = min(len(self.catalog), max(top_k * 3, 40))
-            for doc, score in self.lugares_store.similarity_search_with_relevance_scores(
-                query, k=fetch_k
-            ):
-                pid = str(doc.metadata.get("id", ""))
-                if pid in self.by_id:
-                    base_scores[pid] = max(0.0, min(1.0, float(score)))
-        elif self._poi_bm25 is not None:
+            try:
+                chroma_hits = self.lugares_store.similarity_search_with_relevance_scores(
+                    query, k=fetch_k
+                )
+            except Exception as exc:  # embeddings API down / 429 -> degrade to BM25
+                logger.warning("Chroma lugares query failed (%s); using BM25 fallback.", exc)
+            else:
+                chroma_ok = True
+                backend_label = "chroma_cosine+hybrid"
+                for doc, score in chroma_hits:
+                    pid = str(doc.metadata.get("id", ""))
+                    if pid in self.by_id:
+                        base_scores[pid] = max(0.0, min(1.0, float(score)))
+        if not chroma_ok and self._poi_bm25 is not None:
             q_tokens = tokenize(query)
             if q_tokens:
                 raw_scores = self._poi_bm25.get_scores(q_tokens)
@@ -307,7 +323,7 @@ class HybridRetriever:
                 src = "alias_exact"
             else:
                 score = sem
-                src = "chroma_cosine" if self.lugares_store is not None else "hybrid_bm25"
+                src = "chroma_cosine" if chroma_ok else "hybrid_bm25"
 
             if score < min_similarity:
                 continue

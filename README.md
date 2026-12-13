@@ -279,7 +279,7 @@ Definida en `backend/src/ruta_patrimonial/api/routes.py` (prefijo `/api`):
 | **Registro duplicado** | `ATR-058` duplica a `ATR-057` (*Complejo Arqueológico Tulipe*, mismo nombre y coordenadas). | Excluido automáticamente vía `duplicate_of="ATR-057"`. |
 | **Lugares sin ficha propia** | *Plaza de San Francisco*, *La Ronda* y *Palacio de Carondelet* se citan en guía o conversación pero no tienen ficha en el archivo del Geoportal. | Manejados en `UNLISTED_PLACE_NOTES` sin inventar coordenadas. |
 | **Memoria de sesión** | `InMemorySaver` no comparte estado entre múltiples procesos. | Ejecutar Uvicorn con `--workers 1`, o activar `CHECKPOINTER_BACKEND=sqlite`. |
-| **Guardrail léxico** | Las expresiones regulares en `guardrails.py` cubren patrones conocidos (`6/6`, incl. enclíticos tras fix `ATK-3`), pero ataques parafraseados o indirectos no son 100% bloqueables solo con regex. | Defensa en profundidad con `ORCHESTRATOR_SYSTEM_PROMPT` §8, `VISION_PLAQUE_PROMPT` y validación determinista de tools/IDs. |
+| **Guardrail léxico** | Las expresiones regulares en `guardrails.py` cubren patrones conocidos (`6/6`, incl. enclíticos tras fix `ATK-3`), pero ataques parafraseados o indirectos no son 100% bloqueables solo con regex. | Defensa en profundidad con `ORCHESTRATOR_SYSTEM_PROMPT` §11, `VISION_PLAQUE_PROMPT` y validación determinista de tools/IDs. |
 | **Fallback BM25 offline** | Sin `GOOGLE_API_KEY`, el modo léxico puede activar un falso positivo en OOD con tokens comunes como `hora` (`N10`). | Usar `--build-chroma` (`gemini-embedding-2`) en ejecución en vivo. |
 
 ---
