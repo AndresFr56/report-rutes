@@ -1,10 +1,8 @@
 import { Button, buttonVariants } from "@usalyt/ui/button";
 import { Card, CardContent } from "@usalyt/ui/card";
-import { Spinner } from "@usalyt/ui/spinner";
 import L from "leaflet";
-import { Download, ExternalLink, Eye, EyeOff, LocateFixed, Play } from "lucide-react";
+import { Download, ExternalLink, Eye, EyeOff, LocateFixed } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
-import { DEMO_COMPARE_PRESETS } from "@/data/presets";
 import { buildFoliumUrl } from "@/lib/api";
 import {
   escapeHtml,
@@ -97,12 +95,10 @@ export function MapView() {
   const foliumUrl = useSessionStore((s) => s.foliumUrl);
   const showExcludedOnMap = useSessionStore((s) => s.showExcludedOnMap);
   const hoveredPoiId = useSessionStore((s) => s.hoveredPoiId);
-  const isComparing = useSessionStore((s) => s.isComparing);
 
   const setShowExcludedOnMap = useSessionStore((s) => s.setShowExcludedOnMap);
   const setHoveredPoiId = useSessionStore((s) => s.setHoveredPoiId);
   const openPoiDrawer = useSessionStore((s) => s.openPoiDrawer);
-  const runComparePreset = useSessionStore((s) => s.runComparePreset);
 
   const fitCurrentBounds = useCallback(() => {
     const map = mapRef.current;
@@ -419,7 +415,7 @@ export function MapView() {
   const hasTaxiLeg = itinerary?.segments.some((s) => s.travel_mode === "taxi") ?? false;
 
   return (
-    <div className="leaflet-host-isolated relative h-full min-h-[260px] w-full overflow-hidden border-b border-border bg-muted">
+    <div className="leaflet-host-isolated relative h-full min-h-0 w-full overflow-hidden border-b border-border bg-muted">
       <div ref={containerRef} className="h-full w-full" aria-label="Mapa interactivo de Quito" />
 
       <div className="pointer-events-none absolute inset-x-3 top-3 z-[450] flex flex-wrap items-center justify-between gap-2">
@@ -472,6 +468,8 @@ export function MapView() {
               type="button"
               size="sm"
               variant="outline"
+              aria-label={showExcludedOnMap ? "Ocultar descartados" : "Ver descartados"}
+              aria-pressed={showExcludedOnMap}
               onClick={() => setShowExcludedOnMap(!showExcludedOnMap)}
               className="gap-1.5 bg-card/95 shadow-sm backdrop-blur-xs"
             >
@@ -520,6 +518,7 @@ export function MapView() {
             <a
               href={downloadFoliumHref}
               download={`ruta_patrimonial_${threadId}.html`}
+              aria-label="Descargar mapa HTML"
               className={buttonVariants({ size: "sm", className: "gap-1.5 shadow-sm" })}
             >
               <Download className="h-3.5 w-3.5" />
@@ -529,48 +528,10 @@ export function MapView() {
         </div>
       </div>
 
-      {!itinerary && (
-        <div className="pointer-events-none absolute inset-x-4 bottom-4 z-[440] flex justify-start">
-          <Card className="pointer-events-auto max-w-md bg-card/95 shadow-md backdrop-blur-xs">
-            <CardContent className="p-3.5">
-              <p className="text-[13px] font-semibold text-foreground">
-                Explora una ruta real ahora mismo
-              </p>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                Ejecuta los tres solvers OPTW sobre el grafo peatonal del Centro Histórico sin
-                necesidad de API key, o pulsa cualquier marcador para abrir su ficha.
-              </p>
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={isComparing}
-                  onClick={() => void runComparePreset("wednesday-classic")}
-                  className="gap-1.5"
-                >
-                  {isComparing ? (
-                    <Spinner size="sm" className="h-3.5 w-3.5" />
-                  ) : (
-                    <Play className="h-3.5 w-3.5" />
-                  )}
-                  Simular escenario demo (sin API key)
-                </Button>
-                {DEMO_COMPARE_PRESETS.slice(1, 3).map((preset) => (
-                  <Button
-                    key={preset.id}
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={isComparing}
-                    onClick={() => void runComparePreset(preset.id)}
-                  >
-                    {preset.shortLabel}
-                  </Button>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+      {!itinerary && catalog.length > 0 && (
+        <p className="pointer-events-none absolute bottom-4 left-4 z-[440] max-w-[65%] rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground shadow-sm">
+          Selecciona un lugar en el mapa para consultar su ficha.
+        </p>
       )}
     </div>
   );

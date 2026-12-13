@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-itinerary-first.html",
+  "handoffs": {
+    "01-itinerary-first.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-13T17:46:58.141Z",
+      "startedAt": "2026-12-13T17:47:14.083Z",
+      "implementedAt": "2026-12-13T17:54:33.287Z",
+      "feature": "odd/tasks/ruta-patrimonial-ux.md",
+      "previewUrl": "http://127.0.0.1:5173/"
+    }
+  }
+}

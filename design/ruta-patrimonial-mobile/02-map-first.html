@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ruta Patrimonial — Mapa primero</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#241d19;background:#f4f1ee;--ink:#241d19;--muted:#63564d;--line:#e4dcd4;--accent:#982e13;--surface:#fffdfb}
+*{box-sizing:border-box}body{margin:0}.shell{max-width:38rem;margin:auto;background:var(--surface);min-height:100vh}header,main,nav{padding:1rem}header{border-bottom:1px solid var(--line)}header strong{display:block}header small,.muted{color:var(--muted)}nav{display:flex;gap:.45rem;flex-wrap:wrap;padding-block:.6rem;border-bottom:1px solid var(--line)}button{font:inherit;min-height:44px;padding:.52rem .78rem;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}button[aria-pressed=true]{background:var(--accent);color:white;border-color:var(--accent)}:focus-visible{outline:3px solid #12534f;outline-offset:3px}h1{font-size:1.65rem;margin:.2rem 0 .35rem}h2{font-size:1.07rem;line-height:1.35;margin:.2rem 0}p{margin:.25rem 0 .7rem;line-height:1.45}.eyebrow{font-size:.83rem;font-weight:650;color:var(--accent)}ol{list-style:none;padding:0;margin:1rem 0}li{display:grid;grid-template-columns:2.6rem 1fr;gap:.8rem;padding:1rem 0;border-top:1px solid var(--line)}.index{background:#f6e8dc;border-radius:50%;width:2.4rem;height:2.4rem;display:grid;place-items:center;font-weight:700}.card,figure{margin:1rem 0;padding:.8rem;border:1px solid var(--line);border-radius:12px}.map{display:block;width:100%;height:auto;background:#f7efe1;border-radius:7px}figcaption,input{margin-top:.65rem}input{font:inherit;display:block;width:100%;padding:.65rem;color:inherit;border:1px solid var(--muted);border-radius:6px}label{display:block;margin:1rem 0}details{border-top:1px solid var(--line);padding:.75rem 0}summary{cursor:pointer;min-height:44px;display:list-item;padding:.7rem .15rem}
+</style>
+<div class="shell">
+<header><strong>Ruta Patrimonial</strong><small>Centro Histórico · Quito</small></header>
+<nav aria-label="Explorar el prototipo"><button type="button" data-go="mapa" aria-pressed="true">Mapa</button><button type="button" data-go="itinerario" aria-pressed="false">Itinerario</button><button type="button" data-go="planificar" aria-pressed="false">Planificar</button></nav>
+<main>
+<section id="planificar" hidden>
+<p class="eyebrow">Antes de salir</p><h1>Planea tu recorrido</h1>
+<p class="muted">Indica cuándo quieres salir, cuánto tiempo tienes y qué te gustaría visitar.</p>
+<label>¿Cuándo quieres salir?<input placeholder="Por ejemplo, el viernes a las 10:00"></label>
+<label>Punto de partida<input value="Plaza Grande"></label>
+<label>Tiempo e intereses<input placeholder="Por ejemplo, 2 horas · iglesias y museos"></label>
+<p class="muted">Prototipo: se muestra un itinerario de ejemplo, no se calcula una ruta real.</p>
+<button type="button" data-go="mapa">Ver ruta de ejemplo</button>
+</section>
+<section id="itinerario" hidden>
+<p class="eyebrow">Ruta de ejemplo · desde Plaza Grande</p><h1>Tu itinerario</h1>
+<p class="muted">Iglesias y museos · Horarios ilustrativos</p>
+<ol>
+<li><span class="index">1</span><div><time datetime="10:15">10:15</time><h2>Iglesia de la Compañía de Jesús</h2><p class="muted">Calle García Moreno · Primera parada</p></div></li>
+<li><span class="index">2</span><div><time datetime="11:00">11:00</time><h2>Plaza de San Francisco</h2><p class="muted">Siguiente parada a pie</p></div></li>
+</ol>
+<button type="button" data-go="mapa">Ver recorrido en el mapa</button>
+<details><summary>Información de la ruta</summary><p>Confirma tarifas y horarios con cada lugar antes de salir.</p></details>
+</section>
+<section id="mapa">
+<p class="eyebrow">Ruta de ejemplo · desde Plaza Grande</p><h1>Mapa del recorrido</h1>
+<div class="card"><span class="eyebrow">Primera parada · 10:15</span><h2>Iglesia de la Compañía de Jesús</h2><p class="muted">Calle García Moreno</p><button type="button" data-go="itinerario">Ver todas las paradas</button></div>
+<figure><svg class="map" viewBox="0 0 360 235" role="img" aria-labelledby="map-title"><title id="map-title">Esquema: desde Plaza Grande a la Compañía y luego a San Francisco</title>
+<path d="M 0 42 H360 M0 103 H360 M0 181 H360 M50 0 V235 M112 0 V235 M211 0 V235 M300 0 V235" fill="none" stroke="#fffdfb" stroke-width="12"/>
+<path d="M211 42 V103 H112 V181 H50" fill="none" stroke="#982e13" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="211" cy="42" r="8" fill="#241d19"/><circle cx="112" cy="103" r="14" fill="#982e13"/><circle cx="50" cy="181" r="14" fill="#982e13"/>
+<g font-size="13" font-family="system-ui,sans-serif" fill="#241d19"><text x="229" y="34">Plaza Grande</text><text x="135" y="128">La Compañía</text><text x="72" y="205">San Francisco</text></g><g font-size="13" font-family="system-ui,sans-serif" font-weight="700" fill="white" text-anchor="middle"><text x="112" y="108">1</text><text x="50" y="186">2</text></g>
+</svg><figcaption class="muted">Esquema ilustrativo, no apto para navegación.</figcaption></figure>
+</section>
+</main>
+</div>
+<script>
+const nav = [...document.querySelectorAll('nav button')];
+for (const button of document.querySelectorAll('[data-go]')) {
+  button.addEventListener('click', () => {
+    const target = button.dataset.go;
+    for (const view of document.querySelectorAll('main section')) view.hidden = view.id !== target;
+    for (const tab of nav) tab.setAttribute('aria-pressed', String(tab.dataset.go === target));
+    const heading = document.querySelector(`#${target} h1`);
+    heading.tabIndex = -1;
+    heading.focus();
+  });
+}
+</script>
+</html>
