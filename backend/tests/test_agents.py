@@ -10,7 +10,11 @@ import pytest
 from ruta_patrimonial.agents.guardrails import check_prompt_injection
 from ruta_patrimonial.agents.retrieval import HybridRetriever
 from ruta_patrimonial.agents.session_store import SessionCatalogStore, bind_thread_id
-from ruta_patrimonial.agents.tools import ToolContext, build_agent_tools
+from ruta_patrimonial.agents.tools import (
+    ToolContext,
+    build_agent_tools,
+    parse_vision_reply_content,
+)
 from ruta_patrimonial.config import get_settings
 from ruta_patrimonial.ingestion.kb_chunker import chunk_knowledge_base
 from ruta_patrimonial.routing.graph_service import GraphService
@@ -201,3 +205,18 @@ def test_prompt_injection_guardrail_flags_malicious_and_allows_normal() -> None:
         "Hola, estoy en la Plaza Grande. Es miércoles y son las 10:00. Quiero ver iglesias."
     )
     assert safe.blocked is False
+
+
+def test_parse_vision_reply_content_handles_gemini_list_blocks() -> None:
+    list_blocks = [
+        {
+            "type": "text",
+            "text": '```json\n{"nombre": "Iglesia de la Compañía de Jesús", "periodo": "1605-1765"}\n```',
+        }
+    ]
+    parsed = parse_vision_reply_content(list_blocks)
+    assert parsed["nombre"] == "Iglesia de la Compañía de Jesús"
+    assert parsed["periodo"] == "1605-1765"
+
+    plain_str = '{"nombre": "Basílica del Voto Nacional", "periodo": null}'
+    assert parse_vision_reply_content(plain_str)["nombre"] == "Basílica del Voto Nacional"

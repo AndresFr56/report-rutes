@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import html as html_lib
+import math
+from collections import defaultdict
 from pathlib import Path
 
 import folium
@@ -16,7 +18,37 @@ _COLOR_STOP = "#1d4ed8"
 _COLOR_LUNCH = "#b45309"
 
 
-def _circle_badge(label: str, bg: str) -> folium.DivIcon:
+def _compute_overlap_offsets(
+    points: list[tuple[float, float]],
+) -> list[tuple[int, int]]:
+    """Compute pixel offsets (dx, dy) so markers sharing coordinates sit side-by-side."""
+    groups: dict[str, list[int]] = defaultdict(list)
+    for idx, (lat, lon) in enumerate(points):
+        groups[f"{lat:.5f},{lon:.5f}"].append(idx)
+
+    offsets: list[tuple[int, int]] = [(0, 0)] * len(points)
+    for indices in groups.values():
+        n = len(indices)
+        if n == 2:
+            offsets[indices[0]] = (-16, 0)
+            offsets[indices[1]] = (16, 0)
+        elif n > 2:
+            radius = 18.0
+            for k, pt_idx in enumerate(indices):
+                angle = (2.0 * math.pi * k) / n - math.pi / 2.0
+                offsets[pt_idx] = (
+                    int(round(radius * math.cos(angle))),
+                    int(round(radius * math.sin(angle))),
+                )
+    return offsets
+
+
+def _circle_badge(
+    label: str,
+    bg: str,
+    offset: tuple[int, int] = (0, 0),
+) -> folium.DivIcon:
+    dx, dy = offset
     return folium.DivIcon(
         html=(
             f"<div style='background:{bg};color:#ffffff;border:2px solid #ffffff;"
@@ -26,7 +58,7 @@ def _circle_badge(label: str, bg: str) -> folium.DivIcon:
             f"{html_lib.escape(label)}</div>"
         ),
         icon_size=(28, 28),
-        icon_anchor=(14, 14),
+        icon_anchor=(14 - dx, 14 - dy),
     )
 
 
@@ -35,11 +67,16 @@ def build_folium_html(
     output_path: Path | None = None,
     api_base_url: str = "/api",
 ) -> str:
-    """Render an interactive Folium map (OSM tiles, no API key) and optionally save to disk."""
+    """Render an interactive Folium map (Esri WorldStreetMap tiles, no API key) and optionally save to disk."""
     m = folium.Map(
         location=[itinerary.start_lat, itinerary.start_lon],
         zoom_start=15,
-        tiles="OpenStreetMap",
+        tiles="Esri.WorldStreetMap",
+    )
+
+    marker_offsets = _compute_overlap_offsets(
+        [(itinerary.start_lat, itinerary.start_lon)]
+        + [(stop.lat, stop.lon) for stop in itinerary.stops]
     )
 
     # Start marker
@@ -55,7 +92,7 @@ def build_folium_html(
         location=[itinerary.start_lat, itinerary.start_lon],
         tooltip=f"Inicio: {itinerary.start_name} ({itinerary.start_time})",
         popup=folium.Popup(start_popup, max_width=280),
-        icon=_circle_badge("I", _COLOR_START),
+        icon=_circle_badge("I", _COLOR_START, marker_offsets[0]),
     ).add_to(m)
 
     # Route polylines split by walk vs. taxi
@@ -79,7 +116,8 @@ def build_folium_html(
     all_points: list[list[float]] = [[itinerary.start_lat, itinerary.start_lon]]
     base = api_base_url.rstrip("/")
 
-    for stop in itinerary.stops:
+    for stop_idx, stop in enumerate(itinerary.stops):
+        stop_offset = marker_offsets[stop_idx + 1]
         all_points.append([stop.lat, stop.lon])
         gmaps_url = f"https://www.google.com/maps?q={stop.lat:.6f},{stop.lon:.6f}"
         ficha_link = (
@@ -112,7 +150,11 @@ def build_folium_html(
             location=[stop.lat, stop.lon],
             tooltip=f"{stop.order}. {stop.name} ({stop.arrival_time}–{stop.departure_time})",
             popup=folium.Popup(popup_html, max_width=320),
-            icon=_circle_badge(str(stop.order), _COLOR_LUNCH if stop.is_lunch else _COLOR_STOP),
+            icon=_circle_badge(
+                str(stop.order),
+                _COLOR_LUNCH if stop.is_lunch else _COLOR_STOP,
+                stop_offset,
+            ),
         ).add_to(m)
 
     if len(all_points) > 1:

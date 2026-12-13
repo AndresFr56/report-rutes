@@ -42,6 +42,44 @@ class ToolContext:
     lugares_top_k: int = DEFAULT_LUGARES_TOP_K
 
 
+def parse_vision_reply_content(content: Any) -> dict[str, Any]:
+    """Extract and parse a JSON object from Gemini/LangChain string or list-block content."""
+    if isinstance(content, dict):
+        return content
+
+    if isinstance(content, str):
+        raw = content
+    elif isinstance(content, list):
+        parts: list[str] = []
+        for part in content:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict) and isinstance(part.get("text"), str):
+                parts.append(part["text"])
+        raw = "\n".join(parts)
+    else:
+        raw = str(content)
+
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.IGNORECASE).strip()
+    try:
+        parsed = json.loads(cleaned)
+    except json.JSONDecodeError as err:
+        match = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
+        if not match:
+            raise ValueError(
+                f"La respuesta de Gemini Visión no contiene JSON válido: {cleaned[:200]}"
+            ) from err
+        parsed = json.loads(match.group(0))
+
+    if isinstance(parsed, list) and len(parsed) == 1 and isinstance(parsed[0], dict):
+        return parsed[0]
+    if not isinstance(parsed, dict):
+        raise ValueError(
+            f"Se esperaba un objeto JSON de Gemini Visión y se recibió {type(parsed).__name__}."
+        )
+    return parsed
+
+
 def make_gemini_vision_fn(model_name: str, api_key: str) -> VisionCallable:
     """Build a Gemini Vision extractor callable for patrimonial plaques."""
     from langchain_core.messages import HumanMessage
@@ -62,9 +100,7 @@ def make_gemini_vision_fn(model_name: str, api_key: str) -> VisionCallable:
             ]
         )
         reply = vision_llm.invoke([msg])
-        raw = reply.content if isinstance(reply.content, str) else json.dumps(reply.content)
-        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.IGNORECASE)
-        return json.loads(cleaned)
+        return parse_vision_reply_content(reply.content)
 
     return _extract
 

@@ -21,7 +21,8 @@ function createCircleIcon(
   label: string,
   bgCss: string,
   isLunch = false,
-  active = false
+  active = false,
+  offset: [number, number] = [0, 0]
 ): L.DivIcon {
   const isStart = label === "I";
   const startSymbol =
@@ -36,6 +37,7 @@ function createCircleIcon(
     .filter(Boolean)
     .join(" ");
 
+  const [dx, dy] = offset;
   return L.divIcon({
     className: "",
     html: `<div class="${classes}" style="background:${bgCss}">${isStart ? startSymbol : escapeHtml(label)}</div>`,
@@ -71,9 +73,9 @@ export function MapView() {
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const excludedLayerRef = useRef<L.LayerGroup | null>(null);
   const catalogLayerRef = useRef<L.LayerGroup | null>(null);
-  const stopMarkersRef = useRef<Map<string, { marker: L.Marker; order: string; isLunch: boolean }>>(
-    new Map()
-  );
+  const stopMarkersRef = useRef<
+    Map<string, { marker: L.Marker; order: string; isLunch: boolean; offset: [number, number] }>
+  >(new Map());
   const excludedMarkersRef = useRef<Map<string, L.Marker>>(new Map());
   const boundsRef = useRef<L.LatLngBounds | null>(null);
 
@@ -223,13 +225,16 @@ export function MapView() {
         </div>
       </div>
     `;
+    const markerOffsets = computeOverlapOffsets([
+      { lat: itinerary.start_lat, lon: itinerary.start_lon },
+      ...itinerary.stops.map((s) => ({ lat: s.lat, lon: s.lon })),
+    ]);
+    const startOffset = markerOffsets[0];
+
     L.marker([itinerary.start_lat, itinerary.start_lon], {
       icon: createCircleIcon("I", "var(--atlas-white)"),
       alt: `Inicio: ${itinerary.start_name}`,
       zIndexOffset: 900,
-    })
-      .bindTooltip("Inicio", {
-        direction: "top",
         offset: [0, -21],
         permanent: true,
         className: "atlas-start-tooltip",
@@ -237,7 +242,9 @@ export function MapView() {
       .bindPopup(startPopup, { maxWidth: 280 })
       .addTo(layer);
 
-    for (const stop of itinerary.stops) {
+    for (let stopIdx = 0; stopIdx < itinerary.stops.length; stopIdx += 1) {
+      const stop = itinerary.stops[stopIdx];
+      const stopOffset = markerOffsets[stopIdx + 1];
       latLngs.push([stop.lat, stop.lon]);
       const bgCss = stop.is_lunch ? "var(--color-amber-signal)" : "var(--atlas-route)";
       const orderStr = String(stop.order);
@@ -278,7 +285,7 @@ export function MapView() {
         `${stop.order}. ${stop.name} (${stop.arrival_time}–${stop.departure_time})`,
         {
           direction: "top",
-          offset: [0, -14],
+          offset: [stopOffset[0], stopOffset[1] - 14],
         }
       );
       marker.bindPopup(popupHtml, { maxWidth: 310 });
@@ -295,6 +302,7 @@ export function MapView() {
         marker,
         order: orderStr,
         isLunch: stop.is_lunch,
+        offset: stopOffset,
       });
     }
 
@@ -396,7 +404,8 @@ export function MapView() {
           info.order,
           info.isLunch ? "var(--color-amber-signal)" : "var(--atlas-route)",
           info.isLunch,
-          isHovered
+          isHovered,
+          info.offset
         )
       );
       info.marker.setZIndexOffset(isHovered ? 800 : info.isLunch ? 420 : 400);
