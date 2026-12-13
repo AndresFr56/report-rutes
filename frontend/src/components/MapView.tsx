@@ -35,11 +35,44 @@ function getMapColors() {
   };
 }
 
+function coordKey(lat: number, lon: number): string {
+  return `${lat.toFixed(5)},${lon.toFixed(5)}`;
+}
+
+function computeOverlapOffsets(
+  points: ReadonlyArray<{ lat: number; lon: number }>
+): Array<[number, number]> {
+  const groups = new Map<string, number[]>();
+  points.forEach((pt, idx) => {
+    const key = coordKey(pt.lat, pt.lon);
+    const list = groups.get(key);
+    if (list) list.push(idx);
+    else groups.set(key, [idx]);
+  });
+
+  const offsets: Array<[number, number]> = points.map(() => [0, 0]);
+  for (const indices of groups.values()) {
+    const n = indices.length;
+    if (n === 2) {
+      offsets[indices[0]] = [-16, 0];
+      offsets[indices[1]] = [16, 0];
+    } else if (n > 2) {
+      const radius = 18;
+      indices.forEach((ptIdx, k) => {
+        const angle = (2 * Math.PI * k) / n - Math.PI / 2;
+        offsets[ptIdx] = [Math.round(radius * Math.cos(angle)), Math.round(radius * Math.sin(angle))];
+      });
+    }
+  }
+  return offsets;
+}
+
 function createCircleIcon(
   label: string,
   bgCss: string,
   isLunch = false,
-  active = false
+  active = false,
+  offset: [number, number] = [0, 0]
 ): L.DivIcon {
   const classes = [
     "rp-marker-badge",
@@ -49,12 +82,13 @@ function createCircleIcon(
     .filter(Boolean)
     .join(" ");
 
+  const [dx, dy] = offset;
   return L.divIcon({
     className: "",
     html: `<div class="${classes}" style="background:${bgCss}">${escapeHtml(label)}</div>`,
     iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    popupAnchor: [0, -14],
+    iconAnchor: [14 - dx, 14 - dy],
+    popupAnchor: [dx, dy - 14],
   });
 }
 
@@ -84,9 +118,9 @@ export function MapView() {
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const excludedLayerRef = useRef<L.LayerGroup | null>(null);
   const catalogLayerRef = useRef<L.LayerGroup | null>(null);
-  const stopMarkersRef = useRef<Map<string, { marker: L.Marker; order: string; isLunch: boolean }>>(
-    new Map()
-  );
+  const stopMarkersRef = useRef<
+    Map<string, { marker: L.Marker; order: string; isLunch: boolean; offset: [number, number] }>
+  >(new Map());
   const excludedMarkersRef = useRef<Map<string, L.Marker>>(new Map());
   const boundsRef = useRef<L.LatLngBounds | null>(null);
 
@@ -232,23 +266,31 @@ export function MapView() {
         </div>
       </div>
     `;
+    const markerOffsets = computeOverlapOffsets([
+      { lat: itinerary.start_lat, lon: itinerary.start_lon },
+      ...itinerary.stops.map((s) => ({ lat: s.lat, lon: s.lon })),
+    ]);
+    const startOffset = markerOffsets[0];
+
     L.marker([itinerary.start_lat, itinerary.start_lon], {
-      icon: createCircleIcon("I", "var(--color-foreground)"),
+      icon: createCircleIcon("I", "var(--color-foreground)", false, false, startOffset),
       zIndexOffset: 300,
     })
       .bindTooltip(`Inicio: ${itinerary.start_name} (${itinerary.start_time})`, {
         direction: "top",
-        offset: [0, -14],
+        offset: [startOffset[0], startOffset[1] - 14],
       })
       .bindPopup(startPopup, { maxWidth: 280 })
       .addTo(layer);
 
-    for (const stop of itinerary.stops) {
+    for (let stopIdx = 0; stopIdx < itinerary.stops.length; stopIdx += 1) {
+      const stop = itinerary.stops[stopIdx];
+      const stopOffset = markerOffsets[stopIdx + 1];
       latLngs.push([stop.lat, stop.lon]);
       const bgCss = stop.is_lunch ? "var(--color-amber-signal)" : "var(--color-primary)";
       const orderStr = String(stop.order);
       const marker = L.marker([stop.lat, stop.lon], {
-        icon: createCircleIcon(orderStr, bgCss, stop.is_lunch, false),
+        icon: createCircleIcon(orderStr, bgCss, stop.is_lunch, false, stopOffset),
         zIndexOffset: stop.is_lunch ? 420 : 400 + stop.order,
       });
 
@@ -283,7 +325,7 @@ export function MapView() {
         `${stop.order}. ${stop.name} (${stop.arrival_time}–${stop.departure_time})`,
         {
           direction: "top",
-          offset: [0, -14],
+          offset: [stopOffset[0], stopOffset[1] - 14],
         }
       );
       marker.bindPopup(popupHtml, { maxWidth: 310 });
@@ -300,6 +342,7 @@ export function MapView() {
         marker,
         order: orderStr,
         isLunch: stop.is_lunch,
+        offset: stopOffset,
       });
     }
 
@@ -401,7 +444,8 @@ export function MapView() {
           info.order,
           info.isLunch ? "var(--color-amber-signal)" : "var(--color-primary)",
           info.isLunch,
-          isHovered
+          isHovered,
+          info.offset
         )
       );
       info.marker.setZIndexOffset(isHovered ? 800 : info.isLunch ? 420 : 400);

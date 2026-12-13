@@ -244,5 +244,8 @@ class AgentRuntime:
                 yield ("done", {"thread_id": thread_id})
             except Exception as exc:
                 logger.exception("Error streaming turn for thread %s", thread_id)
+                for t_name in list(active_tools):
+                    yield ("tool_end", {"tool": t_name, "ok": False})
+                active_tools.clear()
                 yield ("error", {"code": "agent_error", "message": str(exc)})
                 yield ("done", {"thread_id": thread_id})
