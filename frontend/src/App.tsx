@@ -3,11 +3,12 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@usalyt/ui
 import { Toaster } from "@usalyt/ui/sonner";
 import { Tabs, TabsList, TabsTrigger } from "@usalyt/ui/tabs";
 import { Map as MapIcon, MessageSquare } from "lucide-react";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { ChatPanel } from "@/components/ChatPanel";
 import { HeaderBar } from "@/components/HeaderBar";
 import { PoiDrawer } from "@/components/PoiDrawer";
 import { WorkspaceRightPane } from "@/components/WorkspaceRightPane";
+import { createChatDraft } from "@/lib/routePreferences";
 import { type MobilePane, useSessionStore } from "@/store/useSessionStore";
 
 const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)";
@@ -28,6 +29,11 @@ function useIsDesktop(): boolean {
 
 export function App() {
   const isDesktop = useIsDesktop();
+  const threadId = useSessionStore((s) => s.threadId);
+  // Lives above both responsive branches. Reset/dispose only with the session or App.
+  const chatSession = useMemo(() => ({ threadId, draft: createChatDraft() }), [threadId]);
+  const chatDraft = chatSession.draft;
+  useEffect(() => () => chatDraft.dispose(), [chatDraft]);
   const bootstrap = useSessionStore((s) => s.bootstrap);
   const mobilePane = useSessionStore((s) => s.mobilePane);
   const setMobilePane = useSessionStore((s) => s.setMobilePane);
@@ -67,7 +73,7 @@ export function App() {
         {isDesktop ? (
           <ResizablePanelGroup direction="horizontal" className="h-full w-full">
             <ResizablePanel defaultSize={38} minSize={26} maxSize={54}>
-              <ChatPanel />
+              <ChatPanel key={threadId} draftState={chatDraft} />
             </ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel defaultSize={62} minSize={46}>
@@ -75,7 +81,7 @@ export function App() {
             </ResizablePanel>
           </ResizablePanelGroup>
         ) : mobilePane === "chat" ? (
-          <ChatPanel />
+          <ChatPanel key={threadId} draftState={chatDraft} />
         ) : (
           <WorkspaceRightPane compact />
         )}

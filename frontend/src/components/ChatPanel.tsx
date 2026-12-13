@@ -21,18 +21,36 @@ import {
   ShieldAlert,
   Square,
   X,
+  AlertTriangle,
 } from "lucide-react";
-import { type ChangeEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { RichText } from "@/components/RichText";
-import { QUICK_PROMPT_CHIPS, type QuickPromptChip } from "@/data/presets";
+import { QUICK_PROMPT_CHIPS, VISITOR_PROMPTS, type QuickPromptChip } from "@/data/presets";
 import { getPoiTypeLabel } from "@/lib/format";
+import {
+  type ChatDraft,
+  routePreferences,
+  responseStatus,
+  shouldFollowLatest,
+} from "@/lib/routePreferences";
 import { useSessionStore } from "@/store/useSessionStore";
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-export function ChatPanel() {
+export function ChatPanel({ draftState }: { draftState: ChatDraft }) {
   const messages = useSessionStore((s) => s.messages);
+  const itinerary = useSessionStore((s) => s.itinerary);
+  const setMobilePane = useSessionStore((s) => s.setMobilePane);
   const isStreaming = useSessionStore((s) => s.isStreaming);
   const wheelchairMode = useSessionStore((s) => s.wheelchairMode);
   const rainMode = useSessionStore((s) => s.rainMode);
@@ -48,36 +66,41 @@ export function ChatPanel() {
   const runComparePreset = useSessionStore((s) => s.runComparePreset);
   const openPoiDrawer = useSessionStore((s) => s.openPoiDrawer);
 
-  const [draft, setDraft] = useState("");
-  const [attachedFile, setAttachedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-
+  const {
+    text: draft,
+    file: attachedFile,
+    previewUrl,
+  } = useSyncExternalStore(draftState.subscribe, draftState.getSnapshot, draftState.getSnapshot);
+  const feedback = routePreferences(itinerary, wheelchairMode, rainMode);
+  const [following, setFollowing] = useState(draftState.reading.following);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
-  const previewUrlRef = useRef<string | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const scrollRootRef = useRef<HTMLDivElement | null>(null);
+  // The UI kit's first child is its native scroll viewport.
+  const viewport = useCallback(
+    () => scrollRootRef.current?.firstElementChild as HTMLElement | null,
+    []
+  );
 
-  const lastMessageContent = messages.at(-1)?.content ?? "";
-  const scrollSignal = messages.length + lastMessageContent.length + pendingDisambiguation.length;
+  useLayoutEffect(() => {
+    const element = viewport();
+    if (element)
+      element.scrollTop = draftState.reading.following
+        ? element.scrollHeight
+        : draftState.reading.top;
+  }, [draftState, viewport]);
 
   useEffect(() => {
-    if (scrollSignal > 0) {
-      bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const element = viewport();
+    if (
+      element &&
+      draftState.reading.following &&
+      (messages.length > 0 || pendingDisambiguation.length > 0)
+    ) {
+      // Streaming uses immediate scrolling: avoids queued animations and respects reduced motion.
+      element.scrollTo({ top: element.scrollHeight, behavior: "instant" });
     }
-  }, [scrollSignal]);
-
-  useEffect(() => {
-    previewUrlRef.current = previewUrl;
-  }, [previewUrl]);
-
-  // Revoke only an unsubmitted draft preview when the panel unmounts;
-  // submitted URLs transfer ownership to useSessionStore (revoked on resetSession).
-  useEffect(() => {
-    return () => {
-      if (previewUrlRef.current?.startsWith("blob:")) {
-        URL.revokeObjectURL(previewUrlRef.current);
-      }
-    };
-  }, []);
+  }, [messages, pendingDisambiguation, draftState, viewport]);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -93,45 +116,30 @@ export function ChatPanel() {
       return;
     }
 
-    if (previewUrl?.startsWith("blob:")) {
-      URL.revokeObjectURL(previewUrl);
-    }
-    setAttachedFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
-  };
-
-  const clearAttachment = (revoke = true) => {
-    if (revoke && previewUrl?.startsWith("blob:")) {
-      URL.revokeObjectURL(previewUrl);
-    }
-    previewUrlRef.current = null;
-    setAttachedFile(null);
-    setPreviewUrl(null);
+    draftState.attach(file);
   };
 
   const handleSubmit = () => {
     if (isStreaming) return;
     if (!draft.trim() && !attachedFile) return;
 
-    const messageToSend = draft;
-    const fileToSend = attachedFile;
-    const urlForHistory = previewUrl ?? undefined;
-
-    setDraft("");
-    clearAttachment(false);
-
-    void sendMessage({
-      message: messageToSend,
-      imageFile: fileToSend,
-      imagePreviewUrl: urlForHistory,
-    });
+    draftState.rememberReading(draftState.reading.top, true);
+    setFollowing(true);
+    void sendMessage(draftState.take());
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSubmit();
     }
+  };
+
+  const handleVisitorPrompt = (prompt: QuickPromptChip) => {
+    if (isStreaming) return;
+    const current = draftState.getSnapshot().text;
+    draftState.setText(current.trim() ? `${current}\n\n${prompt.prompt}` : prompt.prompt);
+    composerRef.current?.focus();
   };
 
   const handleQuickChip = (chip: QuickPromptChip) => {
@@ -160,9 +168,7 @@ export function ChatPanel() {
       <div className="flex items-center justify-between border-b border-border bg-card px-4 py-2.5">
         <div className="flex items-center gap-2">
           <span className="text-[13px] font-semibold text-foreground">Guía patrimonial</span>
-          <span className="text-xs text-muted-foreground">
-            Normativa, lugares, placas y reservas
-          </span>
+          <span className="text-xs text-muted-foreground">Lugares e ideas para tu visita</span>
         </div>
         {(wheelchairMode || rainMode) && (
           <div className="flex items-center gap-1">
@@ -172,34 +178,48 @@ export function ChatPanel() {
         )}
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
+      {itinerary && (
+        <div className="shrink-0 border-b border-border px-4 py-2 lg:hidden">
+          <Button type="button" variant="outline" onClick={() => setMobilePane("map")}>
+            Ver mi itinerario
+          </Button>
+        </div>
+      )}
+      {feedback.mismatch && (
+        <Alert variant="warning" className="shrink-0 rounded-none">
+          <AlertTitle>{feedback.title}</AlertTitle>
+          <AlertDescription>
+            Las preferencias actuales no coinciden con la ruta mostrada. No se ha recalculado.
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isStreaming || isComparing}
+              onClick={() => {
+                if (feedback.request) void sendMessage({ message: feedback.request });
+              }}
+              className="mt-2 h-auto whitespace-normal text-left"
+            >
+              Solicitar recálculo de la ruta mostrada en el chat
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      <ScrollArea
+        ref={scrollRootRef}
+        className="min-h-0 flex-1"
+        onScrollCapture={(event) => {
+          const element = event.target as HTMLElement;
+          const follow = shouldFollowLatest(
+            element.scrollTop,
+            element.clientHeight,
+            element.scrollHeight
+          );
+          draftState.rememberReading(element.scrollTop, follow);
+          setFollowing(follow);
+        }}
+      >
         <div className="flex flex-col gap-4 px-4 py-4">
-          {showNoKeyHint && messages.length === 0 && (
-            <Alert variant="warning">
-              <AlertTitle>Modo determinista activo (sin GOOGLE_API_KEY)</AlertTitle>
-              <AlertDescription className="mt-1 space-y-2">
-                <p>
-                  El chat conversacional requiere configurar{" "}
-                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                    GOOGLE_API_KEY
-                  </code>{" "}
-                  en <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">.env</code>.
-                  Puedes ejecutar las simulaciones OPTW, ver el mapa interactivo y exportar Folium
-                  de inmediato.
-                </p>
-                <Button
-                  size="sm"
-                  onClick={() => void runComparePreset("wednesday-classic")}
-                  disabled={isComparing}
-                  className="gap-1.5"
-                >
-                  <Play className="h-3.5 w-3.5" />
-                  Simular escenario demo (sin API key)
-                </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-
           {messages.length === 0 ? (
             <div className="space-y-5 pt-2">
               <div className="space-y-2">
@@ -207,16 +227,65 @@ export function ChatPanel() {
                   Planifica tu recorrido por el Centro Histórico
                 </h2>
                 <p className="max-w-[52ch] text-[13.5px] leading-relaxed text-muted-foreground">
-                  Describe tus intereses, horario y punto de partida, consulta normativa oficial o
-                  adjunta la fotografía de una placa patrimonial para incorporarla al itinerario.
+                  Cuéntanos qué quieres visitar, de cuánto tiempo dispones y desde dónde sales.
+                  Puedes empezar con una idea y editarla antes de enviar.
                 </p>
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs font-medium text-muted-foreground">
-                  Consultas de prueba y escenarios de control
-                </p>
                 <div className="flex flex-wrap gap-1.5">
+                  {VISITOR_PROMPTS.map((prompt) => (
+                    <Button
+                      key={prompt.id}
+                      type="button"
+                      variant={prompt.id === "plan-template" ? "default" : "outline"}
+                      size="sm"
+                      disabled={isStreaming}
+                      onClick={() => handleVisitorPrompt(prompt)}
+                      className="h-auto whitespace-normal py-1.5 text-left text-xs"
+                    >
+                      {prompt.label}
+                    </Button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Las ideas se añaden a tu borrador sin enviarlo ni borrar lo que ya escribiste.
+                </p>
+              </div>
+
+              {showNoKeyHint && (
+                <Alert variant="warning">
+                  <AlertTitle>El chat no está disponible por ahora</AlertTitle>
+                  <AlertDescription className="mt-1 space-y-2">
+                    <p>
+                      El servidor responde, pero el asistente no está configurado. Puedes intentar
+                      cargar una ruta demo predefinida; no será un recorrido personalizado y
+                      requiere conexión con el servidor.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void runComparePreset("wednesday-classic")}
+                      disabled={isComparing || isStreaming}
+                      className="h-auto gap-1.5 whitespace-normal text-left"
+                    >
+                      <Play className="h-3.5 w-3.5 shrink-0" />
+                      Probar ruta demo
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              <details className="rounded-md border border-border p-3 text-xs">
+                <summary className="cursor-pointer font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  Demo: consultas de prueba y escenarios de control
+                </summary>
+                <p className="mt-3 text-muted-foreground">
+                  Estas pruebas envían una consulta al seleccionarlas. Algunas cambian las
+                  preferencias de accesibilidad o lluvia; no usan tu borrador.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
                   {QUICK_PROMPT_CHIPS.map((chip) => (
                     <Button
                       key={chip.id}
@@ -231,7 +300,7 @@ export function ChatPanel() {
                     </Button>
                   ))}
                 </div>
-              </div>
+              </details>
             </div>
           ) : (
             messages.map((msg) => {
@@ -273,10 +342,15 @@ export function ChatPanel() {
                         >
                           {t.status === "running" ? (
                             <Spinner size="sm" variant="primary" className="h-3 w-3" />
+                          ) : t.status === "error" ? (
+                            <AlertTriangle className="h-3 w-3 text-amber-signal" />
                           ) : (
                             <Check className="h-3 w-3 text-pulse-green" />
                           )}
-                          <span>{t.label}</span>
+                          <span>
+                            {t.label}
+                            {t.status === "error" ? " · No se pudo completar" : ""}
+                          </span>
                         </Badge>
                       ))}
                     </div>
@@ -310,14 +384,19 @@ export function ChatPanel() {
                           <>
                             <Separator />
                             <Button
+                              variant="outline"
                               size="sm"
                               onClick={() => void runComparePreset("wednesday-classic")}
-                              disabled={isComparing}
-                              className="gap-1.5"
+                              disabled={isComparing || isStreaming || healthStatus !== "online"}
+                              className="h-auto gap-1.5 whitespace-normal text-left"
                             >
                               <Play className="h-3.5 w-3.5" />
-                              Simular escenario demo (sin API key)
+                              Probar ruta demo
                             </Button>
+                            <p className="text-xs">
+                              Ruta predefinida, no personalizada. No necesita el asistente, pero sí
+                              conexión con el servidor.
+                            </p>
                           </>
                         )}
                       </AlertDescription>
@@ -384,30 +463,33 @@ export function ChatPanel() {
               </CardContent>
             </Card>
           )}
-
-          <div ref={bottomRef} />
         </div>
       </ScrollArea>
 
       <div className="shrink-0 border-t border-border bg-card p-3">
-        {messages.length > 0 && (
-          <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
-            {QUICK_PROMPT_CHIPS.slice(0, 5).map((chip) => (
-              <Button
-                key={chip.id}
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={isStreaming}
-                onClick={() => handleQuickChip(chip)}
-                className="h-6 shrink-0 px-2 text-[11px]"
-              >
-                {chip.label}
-              </Button>
-            ))}
-          </div>
+        {!following && messages.length > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mb-2"
+            onClick={() => {
+              const element = viewport();
+              draftState.rememberReading(element?.scrollHeight ?? 0, true);
+              setFollowing(true);
+              element?.scrollTo({ top: element.scrollHeight, behavior: "instant" });
+            }}
+          >
+            Ir a la última respuesta
+          </Button>
         )}
-
+        <output
+          aria-live="polite"
+          aria-atomic="true"
+          className="mb-2 block text-xs text-muted-foreground"
+        >
+          {responseStatus(isStreaming, messages.at(-1))}
+        </output>
         {previewUrl && attachedFile && (
           <Card variant="subtle" className="mb-2">
             <CardContent className="flex items-center gap-2.5 p-2">
@@ -427,7 +509,7 @@ export function ChatPanel() {
                 variant="ghost"
                 size="icon"
                 aria-label="Quitar imagen adjunta"
-                onClick={() => clearAttachment(true)}
+                onClick={() => draftState.clearAttachment()}
                 className="h-7 w-7 shrink-0"
               >
                 <X className="h-3.5 w-3.5" />
@@ -436,6 +518,9 @@ export function ChatPanel() {
           </Card>
         )}
 
+        <p className="mb-1 text-xs text-muted-foreground">
+          Preferencias para la próxima solicitud (no cambian la ruta calculada)
+        </p>
         <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
           <div className="inline-flex items-center gap-2">
             <Switch
@@ -494,8 +579,9 @@ export function ChatPanel() {
           </Button>
 
           <Textarea
+            ref={composerRef}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => draftState.setText(e.target.value)}
             onKeyDown={handleKeyDown}
             resize="none"
             rows={2}

@@ -28,6 +28,7 @@ import {
   Utensils,
 } from "lucide-react";
 import { formatKm, formatMinutes, formatUsd, getPoiTypeLabel } from "@/lib/format";
+import { routePreferences } from "@/lib/routePreferences";
 import { useSessionStore } from "@/store/useSessionStore";
 
 const SOLVER_SHORT_LABELS: Record<string, string> = {
@@ -38,6 +39,11 @@ const SOLVER_SHORT_LABELS: Record<string, string> = {
 
 export function ItineraryTimeline() {
   const itinerary = useSessionStore((s) => s.itinerary);
+  const wheelchairMode = useSessionStore((s) => s.wheelchairMode);
+  const rainMode = useSessionStore((s) => s.rainMode);
+  const isStreaming = useSessionStore((s) => s.isStreaming);
+  const sendMessage = useSessionStore((s) => s.sendMessage);
+  const feedback = routePreferences(itinerary, wheelchairMode, rainMode);
   const hoveredPoiId = useSessionStore((s) => s.hoveredPoiId);
   const isComparing = useSessionStore((s) => s.isComparing);
   const setHoveredPoiId = useSessionStore((s) => s.setHoveredPoiId);
@@ -60,6 +66,34 @@ export function ItineraryTimeline() {
 
   return (
     <div className="space-y-4">
+      {feedback.mismatch && (
+        <Alert variant="warning">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>{feedback.title}</AlertTitle>
+          <AlertDescription>
+            Las preferencias actuales no coinciden con esta ruta. Se conserva el cálculo anterior
+            hasta recibir una nueva ruta.
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isStreaming || isComparing}
+              onClick={() => {
+                if (feedback.request) void sendMessage({ message: feedback.request });
+              }}
+              className="mt-2 h-auto whitespace-normal text-left"
+            >
+              Solicitar recálculo de la ruta mostrada en el chat
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Condiciones de la ruta calculada: silla de ruedas {itinerary.wheelchair_mode ? "sí" : "no"};
+        lluvia {itinerary.rain_mode ? "sí" : "no"}.
+        {feedback.mismatch &&
+          ` Preferencias actuales: silla de ruedas ${wheelchairMode ? "sí" : "no"}; lluvia ${rainMode ? "sí" : "no"}.`}
+      </p>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium text-foreground">
