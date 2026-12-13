@@ -17,30 +17,19 @@ import type { GeoJsonExcludedProps } from "@/types/api";
 const QUITO_CENTER: [number, number] = [-0.220164, -78.512327];
 const DEFAULT_ZOOM = 15;
 
-function readThemeVar(name: string, fallback: string): string {
-  if (typeof window === "undefined") return fallback;
-  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return val || fallback;
-}
-
-function getMapColors() {
-  return {
-    start: readThemeVar("--color-foreground", "#121213"),
-    walk: readThemeVar("--color-primary", "#c83e0b"),
-    stop: readThemeVar("--color-primary", "#c83e0b"),
-    taxi: readThemeVar("--color-amber-signal", "#d97706"),
-    lunch: readThemeVar("--color-amber-signal", "#d97706"),
-  };
-}
-
 function createCircleIcon(
   label: string,
   bgCss: string,
   isLunch = false,
   active = false
 ): L.DivIcon {
+  const isStart = label === "I";
+  const startSymbol =
+    '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M5 21V4m0 1c4-4 8 4 14 0v10c-6 4-10-4-14 0"/></svg>';
+  const size = isStart ? 38 : 28;
   const classes = [
     "rp-marker-badge",
+    isStart ? "rp-marker-badge--start" : "",
     isLunch ? "rp-marker-badge--lunch" : "",
     active ? "rp-marker-badge--active" : "",
   ]
@@ -49,10 +38,10 @@ function createCircleIcon(
 
   return L.divIcon({
     className: "",
-    html: `<div class="${classes}" style="background:${bgCss}">${escapeHtml(label)}</div>`,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    popupAnchor: [0, -14],
+    html: `<div class="${classes}" style="background:${bgCss}">${isStart ? startSymbol : escapeHtml(label)}</div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2],
   });
 }
 
@@ -97,6 +86,7 @@ export function MapView() {
   const hoveredPoiId = useSessionStore((s) => s.hoveredPoiId);
 
   const setShowExcludedOnMap = useSessionStore((s) => s.setShowExcludedOnMap);
+  const selectedPoiId = useSessionStore((s) => s.selectedPoiId);
   const setHoveredPoiId = useSessionStore((s) => s.setHoveredPoiId);
   const openPoiDrawer = useSessionStore((s) => s.openPoiDrawer);
 
@@ -196,16 +186,21 @@ export function MapView() {
       return;
     }
 
-    const colors = getMapColors();
     const latLngs: L.LatLngExpression[] = [[itinerary.start_lat, itinerary.start_lon]];
 
     for (const seg of itinerary.segments) {
       if (seg.coords.length < 2) continue;
       const isTaxi = seg.travel_mode === "taxi";
+      L.polyline(seg.coords, {
+        color: "var(--atlas-ink)",
+        weight: 8,
+        interactive: false,
+        dashArray: isTaxi ? "8 8" : undefined,
+      }).addTo(layer);
       const poly = L.polyline(seg.coords, {
-        color: isTaxi ? colors.taxi : colors.walk,
+        color: isTaxi ? "var(--atlas-cloud)" : "var(--atlas-route)",
         weight: 5,
-        opacity: 0.9,
+        opacity: 1,
         dashArray: isTaxi ? "8 8" : undefined,
       });
       poly.bindTooltip(
@@ -229,22 +224,26 @@ export function MapView() {
       </div>
     `;
     L.marker([itinerary.start_lat, itinerary.start_lon], {
-      icon: createCircleIcon("I", "var(--color-foreground)"),
-      zIndexOffset: 300,
+      icon: createCircleIcon("I", "var(--atlas-white)"),
+      alt: `Inicio: ${itinerary.start_name}`,
+      zIndexOffset: 900,
     })
-      .bindTooltip(`Inicio: ${itinerary.start_name} (${itinerary.start_time})`, {
+      .bindTooltip("Inicio", {
         direction: "top",
-        offset: [0, -14],
+        offset: [0, -21],
+        permanent: true,
+        className: "atlas-start-tooltip",
       })
       .bindPopup(startPopup, { maxWidth: 280 })
       .addTo(layer);
 
     for (const stop of itinerary.stops) {
       latLngs.push([stop.lat, stop.lon]);
-      const bgCss = stop.is_lunch ? "var(--color-amber-signal)" : "var(--color-primary)";
+      const bgCss = stop.is_lunch ? "var(--color-amber-signal)" : "var(--atlas-route)";
       const orderStr = String(stop.order);
       const marker = L.marker([stop.lat, stop.lon], {
         icon: createCircleIcon(orderStr, bgCss, stop.is_lunch, false),
+        alt: `Parada ${stop.order}: ${stop.name}`,
         zIndexOffset: stop.is_lunch ? 420 : 400 + stop.order,
       });
 
@@ -391,11 +390,11 @@ export function MapView() {
 
   useEffect(() => {
     for (const [poiId, info] of stopMarkersRef.current.entries()) {
-      const isHovered = hoveredPoiId === poiId;
+      const isHovered = hoveredPoiId === poiId || selectedPoiId === poiId;
       info.marker.setIcon(
         createCircleIcon(
           info.order,
-          info.isLunch ? "var(--color-amber-signal)" : "var(--color-primary)",
+          info.isLunch ? "var(--color-amber-signal)" : "var(--atlas-route)",
           info.isLunch,
           isHovered
         )
@@ -406,7 +405,7 @@ export function MapView() {
     for (const [poiId, marker] of excludedMarkersRef.current.entries()) {
       marker.setIcon(createExcludedIcon(hoveredPoiId === poiId));
     }
-  }, [hoveredPoiId]);
+  }, [hoveredPoiId, selectedPoiId]);
 
   const viewFoliumHref = foliumUrl ?? (itinerary ? buildFoliumUrl(threadId, false) : null);
   const downloadFoliumHref = viewFoliumHref
@@ -419,18 +418,18 @@ export function MapView() {
       <div ref={containerRef} className="h-full w-full" aria-label="Mapa interactivo de Quito" />
 
       <div className="pointer-events-none absolute inset-x-3 top-3 z-[450] flex flex-wrap items-center justify-between gap-2">
-        <Card className="pointer-events-auto bg-card/95 shadow-sm backdrop-blur-xs">
+        <Card className="atlas-map-legend pointer-events-auto">
           <CardContent className="flex flex-wrap items-center gap-3 px-3 py-1.5 text-[11.5px] text-foreground">
             {itinerary ? (
               <>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-foreground text-[9.5px] font-semibold text-background">
-                    I
+                  <span className="atlas-start-symbol" aria-hidden>
+                    ⚑
                   </span>
                   Inicio
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-primary" />
+                  <span className="atlas-route-dot h-2.5 w-2.5 rounded-full" />
                   Paradas ({itinerary.stops.filter((s) => !s.is_lunch).length})
                 </span>
                 {itinerary.lunch_scheduled && (
@@ -447,7 +446,7 @@ export function MapView() {
                 )}
                 {itinerary.excluded.length > 0 && showExcludedOnMap && (
                   <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                    <span className="h-2 w-2 rounded-full bg-muted-foreground" />
+                    <span className="h-2 w-2 rounded-full border border-muted-foreground" />
                     Descartados
                   </span>
                 )}
@@ -498,32 +497,29 @@ export function MapView() {
             </Button>
           )}
 
-          {viewFoliumHref && (
-            <a
-              href={viewFoliumHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonVariants({
-                variant: "outline",
-                size: "sm",
-                className: "gap-1.5 bg-card/95 shadow-sm backdrop-blur-xs",
-              })}
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span>Ver Folium HTML</span>
-            </a>
-          )}
-
-          {downloadFoliumHref && (
-            <a
-              href={downloadFoliumHref}
-              download={`ruta_patrimonial_${threadId}.html`}
-              aria-label="Descargar mapa HTML"
-              className={buttonVariants({ size: "sm", className: "gap-1.5 shadow-sm" })}
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Descargar Folium</span>
-            </a>
+          {viewFoliumHref && downloadFoliumHref && (
+            <details className="atlas-export">
+              <summary>
+                <Download aria-hidden className="h-4 w-4" /> Exportar
+              </summary>
+              <div>
+                <a
+                  href={viewFoliumHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ variant: "ghost", size: "sm" })}
+                >
+                  <ExternalLink aria-hidden className="h-4 w-4" /> Abrir mapa HTML
+                </a>
+                <a
+                  href={downloadFoliumHref}
+                  download={`ruta_patrimonial_${threadId}.html`}
+                  className={buttonVariants({ variant: "ghost", size: "sm" })}
+                >
+                  <Download aria-hidden className="h-4 w-4" /> Descargar mapa HTML
+                </a>
+              </div>
+            </details>
           )}
         </div>
       </div>

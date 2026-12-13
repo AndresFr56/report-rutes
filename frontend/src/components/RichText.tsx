@@ -76,11 +76,17 @@ const MARKDOWN_COMPONENTS: Components = {
       {children}
     </pre>
   ),
+  /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Keyboard users must be able to scroll wide tables. */
   table: ({ children }) => (
-    <div className="my-2.5 overflow-x-auto rounded-md border border-border bg-card">
+    <section
+      tabIndex={0}
+      aria-label="Tabla de la respuesta"
+      className="atlas-chat-table my-2.5 overflow-x-auto rounded-md border border-border bg-card"
+    >
       <Table className="text-[12.5px]">{children}</Table>
-    </div>
+    </section>
   ),
+  /* oxlint-enable jsx-a11y/no-noninteractive-tabindex */
   thead: ({ children }) => <TableHeader>{children}</TableHeader>,
   tbody: ({ children }) => <TableBody>{children}</TableBody>,
   tr: ({ children }) => <TableRow>{children}</TableRow>,

@@ -148,7 +148,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   selectedPoi: null,
   isLoadingPoi: false,
   activeTab: "itinerary",
-  mobilePane: "chat",
+  mobilePane: "map",
 
   refreshHealth: async () => {
     set({ healthStatus: "loading", healthError: null });

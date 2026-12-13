@@ -34,7 +34,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { RichText } from "@/components/RichText";
-import { QUICK_PROMPT_CHIPS, VISITOR_PROMPTS, type QuickPromptChip } from "@/data/presets";
+import { VISITOR_PROMPTS, type QuickPromptChip } from "@/data/presets";
 import { getPoiTypeLabel } from "@/lib/format";
 import {
   type ChatDraft,
@@ -142,15 +142,6 @@ export function ChatPanel({ draftState }: { draftState: ChatDraft }) {
     composerRef.current?.focus();
   };
 
-  const handleQuickChip = (chip: QuickPromptChip) => {
-    if (isStreaming) return;
-    void sendMessage({
-      message: chip.prompt,
-      overrideWheelchair: chip.wheelchair,
-      overrideRain: chip.rain,
-    });
-  };
-
   const handleDisambiguationSelect = (poiId: string, name: string) => {
     if (isStreaming) return;
     void sendMessage({
@@ -221,10 +212,10 @@ export function ChatPanel({ draftState }: { draftState: ChatDraft }) {
       >
         <div className="flex flex-col gap-4 px-4 py-4">
           {messages.length === 0 ? (
-            <div className="space-y-5 pt-2">
+            <div className="atlas-guide-intro space-y-5">
               <div className="space-y-2">
                 <h2 className="text-xl font-semibold tracking-tight text-foreground">
-                  Planifica tu recorrido por el Centro Histórico
+                  ¿Por dónde empezamos?
                 </h2>
                 <p className="max-w-[52ch] text-[13.5px] leading-relaxed text-muted-foreground">
                   Cuéntanos qué quieres visitar, de cuánto tiempo dispones y desde dónde sales.
@@ -238,11 +229,11 @@ export function ChatPanel({ draftState }: { draftState: ChatDraft }) {
                     <Button
                       key={prompt.id}
                       type="button"
-                      variant={prompt.id === "plan-template" ? "default" : "outline"}
+                      variant="outline"
                       size="sm"
                       disabled={isStreaming}
                       onClick={() => handleVisitorPrompt(prompt)}
-                      className="h-auto whitespace-normal py-1.5 text-left text-xs"
+                      className="atlas-suggestion h-auto whitespace-normal py-1.5 text-left text-xs"
                     >
                       {prompt.label}
                     </Button>
@@ -276,31 +267,6 @@ export function ChatPanel({ draftState }: { draftState: ChatDraft }) {
                   </AlertDescription>
                 </Alert>
               )}
-
-              <details className="rounded-md border border-border p-3 text-xs">
-                <summary className="cursor-pointer font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                  Demo: consultas de prueba y escenarios de control
-                </summary>
-                <p className="mt-3 text-muted-foreground">
-                  Estas pruebas envían una consulta al seleccionarlas. Algunas cambian las
-                  preferencias de accesibilidad o lluvia; no usan tu borrador.
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {QUICK_PROMPT_CHIPS.map((chip) => (
-                    <Button
-                      key={chip.id}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={isStreaming}
-                      onClick={() => handleQuickChip(chip)}
-                      className="h-auto whitespace-normal py-1.5 text-left text-xs"
-                    >
-                      {chip.label}
-                    </Button>
-                  ))}
-                </div>
-              </details>
             </div>
           ) : (
             messages.map((msg) => {
@@ -555,7 +521,7 @@ export function ChatPanel({ draftState }: { draftState: ChatDraft }) {
           </div>
         </div>
 
-        <div className="flex items-end gap-2">
+        <div className="atlas-composer-row">
           <input
             ref={fileInputRef}
             type="file"
@@ -573,7 +539,7 @@ export function ChatPanel({ draftState }: { draftState: ChatDraft }) {
             onClick={() => fileInputRef.current?.click()}
             title="Adjuntar foto de placa (PNG, JPEG o WebP, máx. 5 MB)"
             aria-label="Adjuntar fotografía de placa"
-            className="h-10 w-10 shrink-0"
+            className="atlas-composer-action"
           >
             <ImagePlus className="h-4 w-4" />
           </Button>
@@ -586,7 +552,7 @@ export function ChatPanel({ draftState }: { draftState: ChatDraft }) {
             resize="none"
             rows={2}
             placeholder="Escribe tu consulta o pide un itinerario por Quito..."
-            className="min-h-[42px] max-h-28 flex-1 text-[13.5px]"
+            className="atlas-composer-input text-[13.5px]"
             aria-label="Mensaje para el guía patrimonial"
           />
 
@@ -597,7 +563,7 @@ export function ChatPanel({ draftState }: { draftState: ChatDraft }) {
               size="icon"
               onClick={abortStream}
               aria-label="Detener respuesta"
-              className="h-10 w-10 shrink-0"
+              className="atlas-composer-action"
             >
               <Square className="h-3.5 w-3.5 fill-current" />
             </Button>
@@ -608,7 +574,7 @@ export function ChatPanel({ draftState }: { draftState: ChatDraft }) {
               disabled={!draft.trim() && !attachedFile}
               onClick={handleSubmit}
               aria-label="Enviar mensaje"
-              className="h-10 w-10 shrink-0"
+              className="atlas-composer-action"
             >
               <Send className="h-4 w-4" />
             </Button>

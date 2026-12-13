@@ -44,6 +44,7 @@ export function ItineraryTimeline() {
   const isStreaming = useSessionStore((s) => s.isStreaming);
   const sendMessage = useSessionStore((s) => s.sendMessage);
   const feedback = routePreferences(itinerary, wheelchairMode, rainMode);
+  const selectedPoiId = useSessionStore((s) => s.selectedPoiId);
   const hoveredPoiId = useSessionStore((s) => s.hoveredPoiId);
   const isComparing = useSessionStore((s) => s.isComparing);
   const setHoveredPoiId = useSessionStore((s) => s.setHoveredPoiId);
@@ -239,7 +240,7 @@ export function ItineraryTimeline() {
 
           {itinerary.stops.map((stop, idx) => {
             const isLast = idx === itinerary.stops.length - 1;
-            const isHovered = hoveredPoiId === stop.poi_id;
+            const isHovered = hoveredPoiId === stop.poi_id || selectedPoiId === stop.poi_id;
             const hasFicha = stop.poi_id.startsWith("ATR-");
             const isTaxi = stop.travel_mode === "taxi";
 
@@ -251,7 +252,7 @@ export function ItineraryTimeline() {
                 {!isLast && <TimelineConnector className="left-3.5 top-7 bottom-0" />}
                 <TimelineIcon
                   className={`h-7 w-7 shrink-0 text-[11.5px] font-semibold text-primary-foreground transition-transform ${
-                    stop.is_lunch ? "bg-amber-signal" : "bg-primary"
+                    stop.is_lunch ? "bg-amber-signal" : "atlas-stop-index"
                   } ${isHovered ? "scale-110" : ""}`}
                 >
                   {stop.order}
@@ -261,6 +262,8 @@ export function ItineraryTimeline() {
                   <Card
                     onMouseEnter={() => setHoveredPoiId(stop.poi_id)}
                     onMouseLeave={() => setHoveredPoiId(null)}
+                    onFocus={() => setHoveredPoiId(stop.poi_id)}
+                    onBlur={() => setHoveredPoiId(null)}
                     className={`relative transition-colors ${
                       isHovered
                         ? stop.is_lunch
@@ -281,7 +284,7 @@ export function ItineraryTimeline() {
                                   onClick={() => void openPoiDrawer(stop.poi_id)}
                                   className="h-auto p-0 text-left text-[13.5px] font-semibold text-foreground after:absolute after:inset-0 after:content-[''] hover:text-primary"
                                 >
-                                  {stop.name}
+                                  <span className="atlas-stop-name">{stop.name}</span>
                                 </Button>
                               ) : (
                                 stop.name
