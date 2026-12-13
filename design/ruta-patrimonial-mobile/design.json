@@ -1,0 +1,21 @@
+{
+  "title": "Ruta Patrimonial en móvil",
+  "brief": "Compare two ways to consult a walking itinerary after planning a visit to Quito.",
+  "feature": "odd/tasks/ruta-patrimonial-ux.md",
+  "artboards": [
+    {
+      "file": "01-itinerary-first.html",
+      "title": "Itinerario primero",
+      "tradeoff": "Horarios y secuencia visibles sin depender del mapa; requiere un toque para orientarse espacialmente.",
+      "width": 390,
+      "height": 820
+    },
+    {
+      "file": "02-map-first.html",
+      "title": "Mapa primero",
+      "tradeoff": "Ubicación y próxima parada a la vista; requiere un toque para consultar horarios y el resto de la ruta.",
+      "width": 390,
+      "height": 820
+    }
+  ]
+}

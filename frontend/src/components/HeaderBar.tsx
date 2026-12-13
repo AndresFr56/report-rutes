@@ -15,11 +15,18 @@ export function HeaderBar() {
   const resetSession = useSessionStore((s) => s.resetSession);
   const refreshHealth = useSessionStore((s) => s.refreshHealth);
 
-  const inBboxCount = health?.catalog_in_bbox ?? 48;
+  const catalog = useSessionStore((s) => s.catalog);
+  const catalogLoading = useSessionStore((s) => s.catalogLoading);
+  const catalogError = useSessionStore((s) => s.catalogError);
+  const catalogLabel = catalogLoading
+    ? "Cargando catálogo"
+    : catalogError
+      ? "Catálogo no disponible"
+      : `${catalog.length} atractivos`;
 
   return (
     <TooltipProvider delay={200}>
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
+      <header className="atlas-header flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 py-2 sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <Avatar size="sm" className="rounded-md bg-primary text-primary-foreground">
             <AvatarFallback className="rounded-md bg-primary text-primary-foreground">
@@ -31,123 +38,126 @@ export function HeaderBar() {
               Ruta Patrimonial Quito
             </h1>
             <p className="hidden truncate text-xs text-muted-foreground sm:block">
-              Centro Histórico · Planificador peatonal OPTW
+              Atlas peatonal del Centro Histórico
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="hidden items-center gap-1.5 md:flex">
-            {healthStatus === "offline" ? (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-label="Reintentar conexión con la API"
-                      onClick={() => void refreshHealth()}
-                      className="h-7 gap-1.5 border-destructive/40 text-xs text-destructive"
+          <details className="atlas-status hidden md:block">
+            <summary>Estado del sistema</summary>
+            <div className="atlas-status-body">
+              {healthStatus === "offline" ? (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label="Reintentar conexión con la API"
+                        onClick={() => void refreshHealth()}
+                        className="h-7 gap-1.5 border-destructive/40 text-xs text-destructive"
+                      />
+                    }
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
+                    <span>API sin conexión</span>
+                    <RefreshCw className="h-3 w-3" />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {healthError ?? "Inicia el servidor FastAPI en http://127.0.0.1:8000."}
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <span className="inline-flex">
+                          <Badge
+                            variant={health?.llm_ready ? "pulse-green" : "outline"}
+                            className="gap-1.5"
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                health?.llm_ready
+                                  ? "bg-pulse-green"
+                                  : healthStatus === "loading"
+                                    ? "bg-muted-foreground"
+                                    : "bg-amber-signal"
+                              }`}
+                            />
+                            {health?.llm_ready
+                              ? "LLM activo"
+                              : healthStatus === "loading"
+                                ? "Conectando"
+                                : "LLM sin clave"}
+                          </Badge>
+                        </span>
+                      }
                     />
-                  }
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
-                  <span>API sin conexión</span>
-                  <RefreshCw className="h-3 w-3" />
-                </TooltipTrigger>
-                <TooltipContent>
-                  {healthError ?? "Inicia el servidor FastAPI en http://127.0.0.1:8000."}
-                </TooltipContent>
-              </Tooltip>
-            ) : (
-              <>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <span className="inline-flex">
-                        <Badge
-                          variant={health?.llm_ready ? "pulse-green" : "outline"}
-                          className="gap-1.5"
-                        >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              health?.llm_ready
-                                ? "bg-pulse-green"
-                                : healthStatus === "loading"
-                                  ? "bg-muted-foreground"
-                                  : "bg-amber-signal"
-                            }`}
-                          />
-                          {health?.llm_ready
-                            ? "LLM activo"
-                            : healthStatus === "loading"
-                              ? "Conectando"
-                              : "LLM sin clave"}
-                        </Badge>
-                      </span>
-                    }
-                  />
-                  <TooltipContent>
-                    {health
-                      ? health.llm_ready
-                        ? `Modelo: ${health.chat_model} (${health.checkpointer_backend})`
-                        : "Sin GOOGLE_API_KEY. Usa el simulador determinista de solvers."
-                      : "Verificando estado del servidor..."}
-                  </TooltipContent>
-                </Tooltip>
+                    <TooltipContent>
+                      {health
+                        ? health.llm_ready
+                          ? `Modelo: ${health.chat_model} (${health.checkpointer_backend})`
+                          : "Sin GOOGLE_API_KEY. Usa el simulador determinista de solvers."
+                        : "Verificando estado del servidor..."}
+                    </TooltipContent>
+                  </Tooltip>
 
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <span className="inline-flex">
-                        <Badge
-                          variant={health?.chroma_ready ? "signal-teal" : "neutral"}
-                          className="gap-1.5"
-                        >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              health?.chroma_ready ? "bg-signal-teal" : "bg-muted-foreground/60"
-                            }`}
-                          />
-                          Chroma
-                        </Badge>
-                      </span>
-                    }
-                  />
-                  <TooltipContent>
-                    {health?.chroma_ready
-                      ? `Embeddings activos (${health.embedding_model})`
-                      : "Colecciones Chroma no cargadas; búsqueda léxica/determinista disponible."}
-                  </TooltipContent>
-                </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <span className="inline-flex">
+                          <Badge
+                            variant={health?.chroma_ready ? "signal-teal" : "neutral"}
+                            className="gap-1.5"
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                health?.chroma_ready ? "bg-signal-teal" : "bg-muted-foreground/60"
+                              }`}
+                            />
+                            Chroma
+                          </Badge>
+                        </span>
+                      }
+                    />
+                    <TooltipContent>
+                      {health?.chroma_ready
+                        ? `Embeddings activos (${health.embedding_model})`
+                        : "Colecciones Chroma no cargadas; búsqueda léxica/determinista disponible."}
+                    </TooltipContent>
+                  </Tooltip>
 
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <span className="inline-flex">
-                        <Badge variant="secondary" className="tabular-nums">
-                          {inBboxCount} atractivos
-                        </Badge>
-                      </span>
-                    }
-                  />
-                  <TooltipContent>
-                    {health
-                      ? `${health.catalog_in_bbox} atractivos en cobertura peatonal (${health.catalog_historic_center} en Centro Histórico, ${health.catalog_total} fichas totales).`
-                      : "Catálogo Geoportal Quito."}
-                  </TooltipContent>
-                </Tooltip>
-              </>
-            )}
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <span className="inline-flex">
+                          <Badge variant="secondary" className="tabular-nums">
+                            {catalogLabel}
+                          </Badge>
+                        </span>
+                      }
+                    />
+                    <TooltipContent>
+                      {health
+                        ? `${health.catalog_in_bbox} atractivos en cobertura peatonal (${health.catalog_historic_center} en Centro Histórico, ${health.catalog_total} fichas totales).`
+                        : catalogLabel}
+                    </TooltipContent>
+                  </Tooltip>
+                </>
+              )}
 
-            {reservationsCount > 0 && (
-              <Badge variant="default" className="gap-1 tabular-nums">
-                <BookmarkCheck className="h-3 w-3" />
-                {reservationsCount} {reservationsCount === 1 ? "reserva" : "reservas"}
-              </Badge>
-            )}
-          </div>
+              {reservationsCount > 0 && (
+                <Badge variant="default" className="gap-1 tabular-nums">
+                  <BookmarkCheck className="h-3 w-3" />
+                  {reservationsCount} {reservationsCount === 1 ? "reserva" : "reservas"}
+                </Badge>
+              )}
+            </div>
+          </details>
 
           <Separator orientation="vertical" className="hidden h-5 md:block" />
 
@@ -156,14 +166,40 @@ export function HeaderBar() {
             size="sm"
             onClick={() => void resetSession()}
             disabled={isStreaming}
-            className="gap-1.5"
+            aria-label="Nueva sesión"
+            className="shrink-0 gap-1.5"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Nueva sesión</span>
-            <span className="sm:hidden">Reiniciar</span>
           </Button>
         </div>
       </header>
+      <div
+        aria-label="Estado de conexión"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border bg-card px-3 py-1.5 text-xs md:hidden"
+      >
+        <output>
+          {healthStatus === "offline"
+            ? "Sin conexión · Tu ruta sigue disponible"
+            : healthStatus === "loading"
+              ? "Conectando…"
+              : health?.llm_ready
+                ? "Conectado"
+                : "Conectado · Chat no disponible"}
+        </output>
+        {healthStatus === "offline" && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-8 gap-1 text-xs"
+            onClick={() => void refreshHealth()}
+          >
+            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+            Reintentar conexión
+          </Button>
+        )}
+      </div>
     </TooltipProvider>
   );
 }

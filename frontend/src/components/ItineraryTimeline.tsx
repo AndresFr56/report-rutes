@@ -28,6 +28,7 @@ import {
   Utensils,
 } from "lucide-react";
 import { formatKm, formatMinutes, formatUsd, getPoiTypeLabel } from "@/lib/format";
+import { routePreferences } from "@/lib/routePreferences";
 import { useSessionStore } from "@/store/useSessionStore";
 
 const SOLVER_SHORT_LABELS: Record<string, string> = {
@@ -38,6 +39,12 @@ const SOLVER_SHORT_LABELS: Record<string, string> = {
 
 export function ItineraryTimeline() {
   const itinerary = useSessionStore((s) => s.itinerary);
+  const wheelchairMode = useSessionStore((s) => s.wheelchairMode);
+  const rainMode = useSessionStore((s) => s.rainMode);
+  const isStreaming = useSessionStore((s) => s.isStreaming);
+  const sendMessage = useSessionStore((s) => s.sendMessage);
+  const feedback = routePreferences(itinerary, wheelchairMode, rainMode);
+  const selectedPoiId = useSessionStore((s) => s.selectedPoiId);
   const hoveredPoiId = useSessionStore((s) => s.hoveredPoiId);
   const isComparing = useSessionStore((s) => s.isComparing);
   const setHoveredPoiId = useSessionStore((s) => s.setHoveredPoiId);
@@ -60,6 +67,34 @@ export function ItineraryTimeline() {
 
   return (
     <div className="space-y-4">
+      {feedback.mismatch && (
+        <Alert variant="warning">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>{feedback.title}</AlertTitle>
+          <AlertDescription>
+            Las preferencias actuales no coinciden con esta ruta. Se conserva el cálculo anterior
+            hasta recibir una nueva ruta.
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isStreaming || isComparing}
+              onClick={() => {
+                if (feedback.request) void sendMessage({ message: feedback.request });
+              }}
+              className="mt-2 h-auto whitespace-normal text-left"
+            >
+              Solicitar recálculo de la ruta mostrada en el chat
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Condiciones de la ruta calculada: silla de ruedas {itinerary.wheelchair_mode ? "sí" : "no"};
+        lluvia {itinerary.rain_mode ? "sí" : "no"}.
+        {feedback.mismatch &&
+          ` Preferencias actuales: silla de ruedas ${wheelchairMode ? "sí" : "no"}; lluvia ${rainMode ? "sí" : "no"}.`}
+      </p>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium text-foreground">
@@ -205,7 +240,7 @@ export function ItineraryTimeline() {
 
           {itinerary.stops.map((stop, idx) => {
             const isLast = idx === itinerary.stops.length - 1;
-            const isHovered = hoveredPoiId === stop.poi_id;
+            const isHovered = hoveredPoiId === stop.poi_id || selectedPoiId === stop.poi_id;
             const hasFicha = stop.poi_id.startsWith("ATR-");
             const isTaxi = stop.travel_mode === "taxi";
 
@@ -217,7 +252,7 @@ export function ItineraryTimeline() {
                 {!isLast && <TimelineConnector className="left-3.5 top-7 bottom-0" />}
                 <TimelineIcon
                   className={`h-7 w-7 shrink-0 text-[11.5px] font-semibold text-primary-foreground transition-transform ${
-                    stop.is_lunch ? "bg-amber-signal" : "bg-primary"
+                    stop.is_lunch ? "bg-amber-signal" : "atlas-stop-index"
                   } ${isHovered ? "scale-110" : ""}`}
                 >
                   {stop.order}
@@ -227,6 +262,8 @@ export function ItineraryTimeline() {
                   <Card
                     onMouseEnter={() => setHoveredPoiId(stop.poi_id)}
                     onMouseLeave={() => setHoveredPoiId(null)}
+                    onFocus={() => setHoveredPoiId(stop.poi_id)}
+                    onBlur={() => setHoveredPoiId(null)}
                     className={`relative transition-colors ${
                       isHovered
                         ? stop.is_lunch
@@ -247,7 +284,7 @@ export function ItineraryTimeline() {
                                   onClick={() => void openPoiDrawer(stop.poi_id)}
                                   className="h-auto p-0 text-left text-[13.5px] font-semibold text-foreground after:absolute after:inset-0 after:content-[''] hover:text-primary"
                                 >
-                                  {stop.name}
+                                  <span className="atlas-stop-name">{stop.name}</span>
                                 </Button>
                               ) : (
                                 stop.name

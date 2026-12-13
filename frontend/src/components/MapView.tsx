@@ -1,10 +1,8 @@
 import { Button, buttonVariants } from "@usalyt/ui/button";
 import { Card, CardContent } from "@usalyt/ui/card";
-import { Spinner } from "@usalyt/ui/spinner";
 import L from "leaflet";
-import { Download, ExternalLink, Eye, EyeOff, LocateFixed, Play } from "lucide-react";
+import { Download, ExternalLink, Eye, EyeOff, LocateFixed } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
-import { DEMO_COMPARE_PRESETS } from "@/data/presets";
 import { buildFoliumUrl } from "@/lib/api";
 import {
   escapeHtml,
@@ -19,54 +17,6 @@ import type { GeoJsonExcludedProps } from "@/types/api";
 const QUITO_CENTER: [number, number] = [-0.220164, -78.512327];
 const DEFAULT_ZOOM = 15;
 
-function readThemeVar(name: string, fallback: string): string {
-  if (typeof window === "undefined") return fallback;
-  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return val || fallback;
-}
-
-function getMapColors() {
-  return {
-    start: readThemeVar("--color-foreground", "#121213"),
-    walk: readThemeVar("--color-primary", "#c83e0b"),
-    stop: readThemeVar("--color-primary", "#c83e0b"),
-    taxi: readThemeVar("--color-amber-signal", "#d97706"),
-    lunch: readThemeVar("--color-amber-signal", "#d97706"),
-  };
-}
-
-function coordKey(lat: number, lon: number): string {
-  return `${lat.toFixed(5)},${lon.toFixed(5)}`;
-}
-
-function computeOverlapOffsets(
-  points: ReadonlyArray<{ lat: number; lon: number }>
-): Array<[number, number]> {
-  const groups = new Map<string, number[]>();
-  points.forEach((pt, idx) => {
-    const key = coordKey(pt.lat, pt.lon);
-    const list = groups.get(key);
-    if (list) list.push(idx);
-    else groups.set(key, [idx]);
-  });
-
-  const offsets: Array<[number, number]> = points.map(() => [0, 0]);
-  for (const indices of groups.values()) {
-    const n = indices.length;
-    if (n === 2) {
-      offsets[indices[0]] = [-16, 0];
-      offsets[indices[1]] = [16, 0];
-    } else if (n > 2) {
-      const radius = 18;
-      indices.forEach((ptIdx, k) => {
-        const angle = (2 * Math.PI * k) / n - Math.PI / 2;
-        offsets[ptIdx] = [Math.round(radius * Math.cos(angle)), Math.round(radius * Math.sin(angle))];
-      });
-    }
-  }
-  return offsets;
-}
-
 function createCircleIcon(
   label: string,
   bgCss: string,
@@ -74,8 +24,13 @@ function createCircleIcon(
   active = false,
   offset: [number, number] = [0, 0]
 ): L.DivIcon {
+  const isStart = label === "I";
+  const startSymbol =
+    '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M5 21V4m0 1c4-4 8 4 14 0v10c-6 4-10-4-14 0"/></svg>';
+  const size = isStart ? 38 : 28;
   const classes = [
     "rp-marker-badge",
+    isStart ? "rp-marker-badge--start" : "",
     isLunch ? "rp-marker-badge--lunch" : "",
     active ? "rp-marker-badge--active" : "",
   ]
@@ -85,10 +40,10 @@ function createCircleIcon(
   const [dx, dy] = offset;
   return L.divIcon({
     className: "",
-    html: `<div class="${classes}" style="background:${bgCss}">${escapeHtml(label)}</div>`,
-    iconSize: [28, 28],
-    iconAnchor: [14 - dx, 14 - dy],
-    popupAnchor: [dx, dy - 14],
+    html: `<div class="${classes}" style="background:${bgCss}">${isStart ? startSymbol : escapeHtml(label)}</div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2],
   });
 }
 
@@ -131,12 +86,11 @@ export function MapView() {
   const foliumUrl = useSessionStore((s) => s.foliumUrl);
   const showExcludedOnMap = useSessionStore((s) => s.showExcludedOnMap);
   const hoveredPoiId = useSessionStore((s) => s.hoveredPoiId);
-  const isComparing = useSessionStore((s) => s.isComparing);
 
   const setShowExcludedOnMap = useSessionStore((s) => s.setShowExcludedOnMap);
+  const selectedPoiId = useSessionStore((s) => s.selectedPoiId);
   const setHoveredPoiId = useSessionStore((s) => s.setHoveredPoiId);
   const openPoiDrawer = useSessionStore((s) => s.openPoiDrawer);
-  const runComparePreset = useSessionStore((s) => s.runComparePreset);
 
   const fitCurrentBounds = useCallback(() => {
     const map = mapRef.current;
@@ -234,16 +188,21 @@ export function MapView() {
       return;
     }
 
-    const colors = getMapColors();
     const latLngs: L.LatLngExpression[] = [[itinerary.start_lat, itinerary.start_lon]];
 
     for (const seg of itinerary.segments) {
       if (seg.coords.length < 2) continue;
       const isTaxi = seg.travel_mode === "taxi";
+      L.polyline(seg.coords, {
+        color: "var(--atlas-ink)",
+        weight: 8,
+        interactive: false,
+        dashArray: isTaxi ? "8 8" : undefined,
+      }).addTo(layer);
       const poly = L.polyline(seg.coords, {
-        color: isTaxi ? colors.taxi : colors.walk,
+        color: isTaxi ? "var(--atlas-cloud)" : "var(--atlas-route)",
         weight: 5,
-        opacity: 0.9,
+        opacity: 1,
         dashArray: isTaxi ? "8 8" : undefined,
       });
       poly.bindTooltip(
@@ -273,12 +232,12 @@ export function MapView() {
     const startOffset = markerOffsets[0];
 
     L.marker([itinerary.start_lat, itinerary.start_lon], {
-      icon: createCircleIcon("I", "var(--color-foreground)", false, false, startOffset),
-      zIndexOffset: 300,
-    })
-      .bindTooltip(`Inicio: ${itinerary.start_name} (${itinerary.start_time})`, {
-        direction: "top",
-        offset: [startOffset[0], startOffset[1] - 14],
+      icon: createCircleIcon("I", "var(--atlas-white)"),
+      alt: `Inicio: ${itinerary.start_name}`,
+      zIndexOffset: 900,
+        offset: [0, -21],
+        permanent: true,
+        className: "atlas-start-tooltip",
       })
       .bindPopup(startPopup, { maxWidth: 280 })
       .addTo(layer);
@@ -287,10 +246,11 @@ export function MapView() {
       const stop = itinerary.stops[stopIdx];
       const stopOffset = markerOffsets[stopIdx + 1];
       latLngs.push([stop.lat, stop.lon]);
-      const bgCss = stop.is_lunch ? "var(--color-amber-signal)" : "var(--color-primary)";
+      const bgCss = stop.is_lunch ? "var(--color-amber-signal)" : "var(--atlas-route)";
       const orderStr = String(stop.order);
       const marker = L.marker([stop.lat, stop.lon], {
-        icon: createCircleIcon(orderStr, bgCss, stop.is_lunch, false, stopOffset),
+        icon: createCircleIcon(orderStr, bgCss, stop.is_lunch, false),
+        alt: `Parada ${stop.order}: ${stop.name}`,
         zIndexOffset: stop.is_lunch ? 420 : 400 + stop.order,
       });
 
@@ -438,11 +398,11 @@ export function MapView() {
 
   useEffect(() => {
     for (const [poiId, info] of stopMarkersRef.current.entries()) {
-      const isHovered = hoveredPoiId === poiId;
+      const isHovered = hoveredPoiId === poiId || selectedPoiId === poiId;
       info.marker.setIcon(
         createCircleIcon(
           info.order,
-          info.isLunch ? "var(--color-amber-signal)" : "var(--color-primary)",
+          info.isLunch ? "var(--color-amber-signal)" : "var(--atlas-route)",
           info.isLunch,
           isHovered,
           info.offset
@@ -454,7 +414,7 @@ export function MapView() {
     for (const [poiId, marker] of excludedMarkersRef.current.entries()) {
       marker.setIcon(createExcludedIcon(hoveredPoiId === poiId));
     }
-  }, [hoveredPoiId]);
+  }, [hoveredPoiId, selectedPoiId]);
 
   const viewFoliumHref = foliumUrl ?? (itinerary ? buildFoliumUrl(threadId, false) : null);
   const downloadFoliumHref = viewFoliumHref
@@ -463,22 +423,22 @@ export function MapView() {
   const hasTaxiLeg = itinerary?.segments.some((s) => s.travel_mode === "taxi") ?? false;
 
   return (
-    <div className="leaflet-host-isolated relative h-full min-h-[260px] w-full overflow-hidden border-b border-border bg-muted">
+    <div className="leaflet-host-isolated relative h-full min-h-0 w-full overflow-hidden border-b border-border bg-muted">
       <div ref={containerRef} className="h-full w-full" aria-label="Mapa interactivo de Quito" />
 
       <div className="pointer-events-none absolute inset-x-3 top-3 z-[450] flex flex-wrap items-center justify-between gap-2">
-        <Card className="pointer-events-auto bg-card/95 shadow-sm backdrop-blur-xs">
+        <Card className="atlas-map-legend pointer-events-auto">
           <CardContent className="flex flex-wrap items-center gap-3 px-3 py-1.5 text-[11.5px] text-foreground">
             {itinerary ? (
               <>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-foreground text-[9.5px] font-semibold text-background">
-                    I
+                  <span className="atlas-start-symbol" aria-hidden>
+                    ⚑
                   </span>
                   Inicio
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-primary" />
+                  <span className="atlas-route-dot h-2.5 w-2.5 rounded-full" />
                   Paradas ({itinerary.stops.filter((s) => !s.is_lunch).length})
                 </span>
                 {itinerary.lunch_scheduled && (
@@ -495,7 +455,7 @@ export function MapView() {
                 )}
                 {itinerary.excluded.length > 0 && showExcludedOnMap && (
                   <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                    <span className="h-2 w-2 rounded-full bg-muted-foreground" />
+                    <span className="h-2 w-2 rounded-full border border-muted-foreground" />
                     Descartados
                   </span>
                 )}
@@ -516,6 +476,8 @@ export function MapView() {
               type="button"
               size="sm"
               variant="outline"
+              aria-label={showExcludedOnMap ? "Ocultar descartados" : "Ver descartados"}
+              aria-pressed={showExcludedOnMap}
               onClick={() => setShowExcludedOnMap(!showExcludedOnMap)}
               className="gap-1.5 bg-card/95 shadow-sm backdrop-blur-xs"
             >
@@ -544,77 +506,37 @@ export function MapView() {
             </Button>
           )}
 
-          {viewFoliumHref && (
-            <a
-              href={viewFoliumHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonVariants({
-                variant: "outline",
-                size: "sm",
-                className: "gap-1.5 bg-card/95 shadow-sm backdrop-blur-xs",
-              })}
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span>Ver Folium HTML</span>
-            </a>
-          )}
-
-          {downloadFoliumHref && (
-            <a
-              href={downloadFoliumHref}
-              download={`ruta_patrimonial_${threadId}.html`}
-              className={buttonVariants({ size: "sm", className: "gap-1.5 shadow-sm" })}
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Descargar Folium</span>
-            </a>
+          {viewFoliumHref && downloadFoliumHref && (
+            <details className="atlas-export">
+              <summary>
+                <Download aria-hidden className="h-4 w-4" /> Exportar
+              </summary>
+              <div>
+                <a
+                  href={viewFoliumHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ variant: "ghost", size: "sm" })}
+                >
+                  <ExternalLink aria-hidden className="h-4 w-4" /> Abrir mapa HTML
+                </a>
+                <a
+                  href={downloadFoliumHref}
+                  download={`ruta_patrimonial_${threadId}.html`}
+                  className={buttonVariants({ variant: "ghost", size: "sm" })}
+                >
+                  <Download aria-hidden className="h-4 w-4" /> Descargar mapa HTML
+                </a>
+              </div>
+            </details>
           )}
         </div>
       </div>
 
-      {!itinerary && (
-        <div className="pointer-events-none absolute inset-x-4 bottom-4 z-[440] flex justify-start">
-          <Card className="pointer-events-auto max-w-md bg-card/95 shadow-md backdrop-blur-xs">
-            <CardContent className="p-3.5">
-              <p className="text-[13px] font-semibold text-foreground">
-                Explora una ruta real ahora mismo
-              </p>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                Ejecuta los tres solvers OPTW sobre el grafo peatonal del Centro Histórico sin
-                necesidad de API key, o pulsa cualquier marcador para abrir su ficha.
-              </p>
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={isComparing}
-                  onClick={() => void runComparePreset("wednesday-classic")}
-                  className="gap-1.5"
-                >
-                  {isComparing ? (
-                    <Spinner size="sm" className="h-3.5 w-3.5" />
-                  ) : (
-                    <Play className="h-3.5 w-3.5" />
-                  )}
-                  Simular escenario demo (sin API key)
-                </Button>
-                {DEMO_COMPARE_PRESETS.slice(1, 3).map((preset) => (
-                  <Button
-                    key={preset.id}
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={isComparing}
-                    onClick={() => void runComparePreset(preset.id)}
-                  >
-                    {preset.shortLabel}
-                  </Button>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+      {!itinerary && catalog.length > 0 && (
+        <p className="pointer-events-none absolute bottom-4 left-4 z-[440] max-w-[65%] rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground shadow-sm">
+          Selecciona un lugar en el mapa para consultar su ficha.
+        </p>
       )}
     </div>
   );

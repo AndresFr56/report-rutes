@@ -9,6 +9,28 @@ export interface QuickPromptChip {
   rain?: boolean;
 }
 
+export const VISITOR_PROMPTS: QuickPromptChip[] = [
+  {
+    id: "plan-template",
+    label: "Armar mi recorrido",
+    category: "ruta",
+    prompt:
+      "Quiero recorrer el Centro Histórico de Quito el [día o fecha] a las [hora]. Salgo de [punto de partida], tengo [tiempo disponible] y me interesa [qué quieres visitar].",
+  },
+  {
+    id: "rain-options",
+    label: "Lugares bajo techo",
+    category: "ruta",
+    prompt: "¿Qué lugares bajo techo puedo visitar en el Centro Histórico de Quito si llueve?",
+  },
+  {
+    id: "access-options",
+    label: "Opciones sin gradas",
+    category: "ruta",
+    prompt: "¿Qué lugares del Centro Histórico de Quito tienen acceso sin gradas?",
+  },
+];
+
 export const QUICK_PROMPT_CHIPS: QuickPromptChip[] = [
   {
     id: "wed-4h",
