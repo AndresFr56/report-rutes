@@ -66,6 +66,7 @@ export interface SessionStore {
   healthError: string | null;
   catalog: PoiRecord[];
   catalogLoading: boolean;
+  catalogError: string | null;
   reservationsCount: number;
 
   messages: ChatMessage[];
@@ -93,6 +94,7 @@ export interface SessionStore {
 
   bootstrap: () => Promise<void>;
   refreshHealth: () => Promise<void>;
+  refreshCatalog: () => Promise<void>;
   sendMessage: (params: {
     message: string;
     imageFile?: File | null;
@@ -113,13 +115,16 @@ export interface SessionStore {
   setMobilePane: (pane: MobilePane) => void;
 }
 
+let catalogRequestId = 0;
+
 export const useSessionStore = create<SessionStore>((set, get) => ({
   threadId: getInitialThreadId(),
   health: null,
   healthStatus: "loading",
   healthError: null,
   catalog: [],
-  catalogLoading: false,
+  catalogLoading: true,
+  catalogError: null,
   reservationsCount: 0,
 
   messages: [],
@@ -146,6 +151,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   mobilePane: "chat",
 
   refreshHealth: async () => {
+    set({ healthStatus: "loading", healthError: null });
     try {
       const health = await fetchHealth();
       set({ health, healthStatus: "online", healthError: null });
@@ -155,13 +161,29 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     }
   },
 
-  bootstrap: async () => {
-    const { threadId } = get();
-    set({ healthStatus: "loading", catalogLoading: true });
+  refreshCatalog: async () => {
+    const requestId = ++catalogRequestId;
+    set({ catalogLoading: true, catalogError: null });
+    try {
+      const response = await fetchPois({ in_bbox: true });
+      if (requestId !== catalogRequestId) return;
+      set({ catalog: response.items, catalogLoading: false, catalogError: null });
+    } catch (err) {
+      if (requestId !== catalogRequestId) return;
+      set({
+        catalogLoading: false,
+        catalogError: err instanceof Error ? err.message : "No se pudo cargar el catálogo.",
+      });
+    }
+  },
 
-    const [healthRes, poisRes, stateRes, reservationsRes] = await Promise.allSettled([
+  bootstrap: async () => {
+    const { threadId, refreshCatalog } = get();
+    set({ healthStatus: "loading" });
+
+    const [healthRes, , stateRes, reservationsRes] = await Promise.allSettled([
       fetchHealth(),
-      fetchPois({ in_bbox: true }),
+      refreshCatalog(),
       fetchSessionState(threadId),
       fetchReservations(),
     ]);
@@ -174,12 +196,6 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
           ? healthRes.reason.message
           : "API no disponible en http://127.0.0.1:8000.";
       set({ health: null, healthStatus: "offline", healthError: reason });
-    }
-
-    if (poisRes.status === "fulfilled") {
-      set({ catalog: poisRes.value.items, catalogLoading: false });
-    } else {
-      set({ catalogLoading: false });
     }
 
     if (stateRes.status === "fulfilled") {

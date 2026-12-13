@@ -15,11 +15,18 @@ export function HeaderBar() {
   const resetSession = useSessionStore((s) => s.resetSession);
   const refreshHealth = useSessionStore((s) => s.refreshHealth);
 
-  const inBboxCount = health?.catalog_in_bbox ?? 48;
+  const catalog = useSessionStore((s) => s.catalog);
+  const catalogLoading = useSessionStore((s) => s.catalogLoading);
+  const catalogError = useSessionStore((s) => s.catalogError);
+  const catalogLabel = catalogLoading
+    ? "Cargando catálogo"
+    : catalogError
+      ? "Catálogo no disponible"
+      : `${catalog.length} atractivos`;
 
   return (
     <TooltipProvider delay={200}>
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
+      <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 py-2 sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <Avatar size="sm" className="rounded-md bg-primary text-primary-foreground">
             <AvatarFallback className="rounded-md bg-primary text-primary-foreground">
@@ -127,7 +134,7 @@ export function HeaderBar() {
                     render={
                       <span className="inline-flex">
                         <Badge variant="secondary" className="tabular-nums">
-                          {inBboxCount} atractivos
+                          {catalogLabel}
                         </Badge>
                       </span>
                     }
@@ -135,7 +142,7 @@ export function HeaderBar() {
                   <TooltipContent>
                     {health
                       ? `${health.catalog_in_bbox} atractivos en cobertura peatonal (${health.catalog_historic_center} en Centro Histórico, ${health.catalog_total} fichas totales).`
-                      : "Catálogo Geoportal Quito."}
+                      : catalogLabel}
                   </TooltipContent>
                 </Tooltip>
               </>
@@ -156,14 +163,40 @@ export function HeaderBar() {
             size="sm"
             onClick={() => void resetSession()}
             disabled={isStreaming}
-            className="gap-1.5"
+            aria-label="Nueva sesión"
+            className="shrink-0 gap-1.5"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Nueva sesión</span>
-            <span className="sm:hidden">Reiniciar</span>
           </Button>
         </div>
       </header>
+      <div
+        aria-label="Estado de conexión"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border bg-card px-3 py-1.5 text-xs md:hidden"
+      >
+        <output>
+          {healthStatus === "offline"
+            ? "Sin conexión · Tu ruta sigue disponible"
+            : healthStatus === "loading"
+              ? "Conectando…"
+              : health?.llm_ready
+                ? "Conectado"
+                : "Conectado · Chat no disponible"}
+        </output>
+        {healthStatus === "offline" && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-8 gap-1 text-xs"
+            onClick={() => void refreshHealth()}
+          >
+            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+            Reintentar conexión
+          </Button>
+        )}
+      </div>
     </TooltipProvider>
   );
 }

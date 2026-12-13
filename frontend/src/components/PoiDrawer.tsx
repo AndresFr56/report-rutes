@@ -1,6 +1,6 @@
 import { Alert, AlertDescription, AlertTitle } from "@usalyt/ui/alert";
 import { Badge } from "@usalyt/ui/badge";
-import { buttonVariants } from "@usalyt/ui/button";
+import { Button, buttonVariants } from "@usalyt/ui/button";
 import { Card, CardContent } from "@usalyt/ui/card";
 import { Separator } from "@usalyt/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@usalyt/ui/sheet";
@@ -21,12 +21,12 @@ import {
 } from "lucide-react";
 import {
   formatMinOfDay,
-  formatUsd,
   getPoiTypeLabel,
   googleMapsUrl,
   SCHEDULE_MODE_LABELS,
   WEEKDAY_NAMES,
 } from "@/lib/format";
+import { getCatalogPriceLabel } from "@/lib/catalogPresentation";
 import { useSessionStore } from "@/store/useSessionStore";
 
 const DURATION_SOURCE_LABEL: Record<string, string> = {
@@ -45,6 +45,7 @@ export function PoiDrawer() {
   const selectedPoi = useSessionStore((s) => s.selectedPoi);
   const isLoadingPoi = useSessionStore((s) => s.isLoadingPoi);
   const closePoiDrawer = useSessionStore((s) => s.closePoiDrawer);
+  const openPoiDrawer = useSessionStore((s) => s.openPoiDrawer);
 
   const isOpen = selectedPoiId !== null;
   const weekdayEntries = selectedPoi
@@ -64,9 +65,15 @@ export function PoiDrawer() {
         className="w-full max-w-[460px] px-6 py-5 sm:max-w-[460px]"
       >
         {isLoadingPoi && !selectedPoi ? (
-          <div className="flex h-48 items-center justify-center gap-2 text-[13px] text-muted-foreground">
-            <Spinner size="md" variant="primary" />
-            <span>Cargando ficha {selectedPoiId}...</span>
+          <div className="space-y-3 py-10">
+            <SheetHeader>
+              <SheetTitle>Cargando ficha patrimonial</SheetTitle>
+              <SheetDescription>Consultando los datos del atractivo.</SheetDescription>
+            </SheetHeader>
+            <output className="flex items-center gap-2 text-[13px] text-muted-foreground">
+              <Spinner size="md" variant="primary" />
+              <span>Cargando ficha {selectedPoiId}...</span>
+            </output>
           </div>
         ) : selectedPoi ? (
           <div className="space-y-5 pb-6">
@@ -135,7 +142,7 @@ export function PoiDrawer() {
                     <span>Entrada adulto</span>
                   </div>
                   <p className="mt-1 tabular-nums text-base font-semibold text-foreground">
-                    {selectedPoi.price_usd > 0 ? formatUsd(selectedPoi.price_usd) : "USD 0.00"}
+                    {getCatalogPriceLabel(selectedPoi)}
                   </p>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
                     Fuente:{" "}
@@ -321,8 +328,20 @@ export function PoiDrawer() {
             </div>
           </div>
         ) : (
-          <div className="py-10 text-center text-[13px] text-muted-foreground">
-            No se encontró información para el atractivo seleccionado.
+          <div className="space-y-3 py-10">
+            <SheetHeader>
+              <SheetTitle>Ficha no disponible</SheetTitle>
+              <SheetDescription>
+                No se pudo obtener la información del atractivo. Puedes volver a intentarlo.
+              </SheetDescription>
+            </SheetHeader>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => selectedPoiId && void openPoiDrawer(selectedPoiId)}
+            >
+              Reintentar ficha
+            </Button>
           </div>
         )}
       </SheetContent>

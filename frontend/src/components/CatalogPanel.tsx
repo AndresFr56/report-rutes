@@ -8,7 +8,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Toggle } from "@usalyt/ui/toggle";
 import { Accessibility, BookOpen, CloudRain, Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { formatUsd, getPoiTypeLabel, POI_TYPE_LABELS } from "@/lib/format";
+import { getCatalogPriceLabel } from "@/lib/catalogPresentation";
+import { getPoiTypeLabel, POI_TYPE_LABELS } from "@/lib/format";
 import { useSessionStore } from "@/store/useSessionStore";
 import type { PoiType } from "@/types/api";
 
@@ -35,6 +36,8 @@ function normalize(raw: string): string {
 export function CatalogPanel() {
   const catalog = useSessionStore((s) => s.catalog);
   const catalogLoading = useSessionStore((s) => s.catalogLoading);
+  const catalogError = useSessionStore((s) => s.catalogError);
+  const refreshCatalog = useSessionStore((s) => s.refreshCatalog);
   const openPoiDrawer = useSessionStore((s) => s.openPoiDrawer);
 
   const [query, setQuery] = useState("");
@@ -59,12 +62,41 @@ export function CatalogPanel() {
     });
   }, [catalog, onlyIndoor, onlyWheelchair, query, selectedType]);
 
+  const clearFilters = () => {
+    setQuery("");
+    setSelectedType("all");
+    setOnlyIndoor(false);
+    setOnlyWheelchair(false);
+  };
+  const hasFilters = Boolean(query || selectedType !== "all" || onlyIndoor || onlyWheelchair);
+
   if (catalogLoading) {
     return (
       <Card>
-        <CardContent className="flex items-center gap-2 p-5 text-[13px] text-muted-foreground">
-          <Spinner size="sm" variant="primary" />
-          <span>Cargando catálogo de atractivos del Centro Histórico...</span>
+        <CardContent className="p-5">
+          <output className="flex items-center gap-2 text-[13px] text-muted-foreground">
+            <Spinner size="sm" variant="primary" />
+            <span>Cargando catálogo de atractivos del Centro Histórico...</span>
+          </output>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (catalogError) {
+    return (
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <div aria-live="polite">
+            <h3 className="text-sm font-semibold">Catálogo no disponible</h3>
+            <p className="text-xs text-muted-foreground">
+              No pudimos actualizar los atractivos. Puedes reintentar sin perder tu conversación ni
+              tu ruta.
+            </p>
+          </div>
+          <Button type="button" size="sm" variant="outline" onClick={() => void refreshCatalog()}>
+            Reintentar catálogo
+          </Button>
         </CardContent>
       </Card>
     );
@@ -120,6 +152,7 @@ export function CatalogPanel() {
                   size="sm"
                   variant={active ? "default" : "outline"}
                   onClick={() => setSelectedType(t.value)}
+                  aria-pressed={active}
                   className="h-6 px-2 text-[11px]"
                 >
                   {t.label}
@@ -127,6 +160,11 @@ export function CatalogPanel() {
               );
             })}
           </div>
+          {hasFilters && (
+            <Button type="button" size="sm" variant="ghost" onClick={clearFilters}>
+              Limpiar filtros
+            </Button>
+          )}
         </CardContent>
       </Card>
 
@@ -140,13 +178,27 @@ export function CatalogPanel() {
             <div className="p-4">
               <EmptyStateBlock
                 icon={<BookOpen className="h-5 w-5" />}
-                title="Sin coincidencias"
+                title={catalog.length === 0 ? "Catálogo vacío" : "Sin coincidencias"}
                 description={
                   catalog.length === 0
-                    ? "No hay datos de catálogo disponibles. Verifica que el servidor FastAPI esté en ejecución."
+                    ? "El catálogo se cargó, pero no hay atractivos en esta cobertura."
                     : "Ningún atractivo coincide con los filtros seleccionados."
                 }
               />
+              {catalog.length > 0 ? (
+                <Button type="button" size="sm" variant="outline" onClick={clearFilters}>
+                  Limpiar filtros
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void refreshCatalog()}
+                >
+                  Actualizar catálogo
+                </Button>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -162,13 +214,15 @@ export function CatalogPanel() {
                 </TableHeader>
                 <TableBody>
                   {filtered.map((poi) => (
-                    <TableRow
-                      key={poi.id}
-                      onClick={() => void openPoiDrawer(poi.id)}
-                      className="cursor-pointer"
-                    >
+                    <TableRow key={poi.id}>
                       <TableCell className="py-2">
-                        <div className="text-[12.5px] font-medium text-foreground">{poi.name}</div>
+                        <button
+                          type="button"
+                          onClick={() => void openPoiDrawer(poi.id)}
+                          className="min-h-8 rounded-sm text-left text-[12.5px] font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        >
+                          {poi.name}
+                        </button>
                         <div className="tabular-nums text-[11px] text-muted-foreground">
                           {poi.id} · {poi.parish}
                         </div>
@@ -180,7 +234,7 @@ export function CatalogPanel() {
                         {poi.duration_min} min
                       </TableCell>
                       <TableCell className="py-2 text-right tabular-nums text-xs">
-                        {poi.price_usd > 0 ? formatUsd(poi.price_usd) : "Libre / n. d."}
+                        {getCatalogPriceLabel(poi)}
                       </TableCell>
                       <TableCell className="py-2">
                         <div className="flex flex-wrap gap-1">
